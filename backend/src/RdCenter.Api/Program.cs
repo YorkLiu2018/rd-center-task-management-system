@@ -20,6 +20,9 @@ using RdCenter.Core.Time;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// 支持以 Windows 服务方式运行（桌面 / 控制台运行无影响；服务模式下内容根目录为程序所在目录）。
+builder.Host.UseWindowsService();
+
 // 本地开发凭据（连接串、JWT 密钥）放在未提交的 appsettings.Local.json 中（模板见 appsettings.Local.json.example）。
 // 生产环境通过环境变量注入，不依赖该文件。
 builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: false);

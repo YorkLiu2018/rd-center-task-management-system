@@ -185,6 +185,76 @@ public sealed class ConfigService
         return new SectionAdminDto(section.Id, department.Id, department.Name, section.Name, section.Active, section.SortOrder, activeUsers);
     }
 
+    // ---------------- 批量操作：针对查询 / 勾选的条目批量修改状态与排序 ----------------
+
+    public async Task<BatchUpdateResponse> BatchUpdateDepartmentsAsync(BatchDepartmentUpdateRequest req, Actor actor, CancellationToken ct)
+    {
+        await RequireAdminAsync(actor, ct);
+        var changes = req.Changes ?? throw AppException.BadRequest("VALIDATION_ERROR", "缺少批量修改内容。");
+        if (!changes.SetActive && !changes.SetSortOrder)
+            throw AppException.BadRequest("VALIDATION_ERROR", "请至少选择一项要批量修改的属性。");
+        if (changes.SetActive && !changes.Active.HasValue)
+            throw AppException.BadRequest("VALIDATION_ERROR", "请选择批量修改后的状态。");
+        int? sortOrder = changes.SetSortOrder ? ValidateSortOrder(changes.SortOrder ?? -1) : null;
+        var ids = (req.Ids ?? Array.Empty<long>()).Distinct().ToList();
+        if (ids.Count == 0) throw AppException.BadRequest("VALIDATION_ERROR", "请先选择要批量修改的部门。");
+        var targets = await _db.Departments.Where(d => ids.Contains(d.Id)).OrderBy(d => d.Id).ToListAsync(ct);
+        if (targets.Count != ids.Count) throw AppException.NotFound("DEPARTMENT_NOT_FOUND", "部分所选部门不存在。");
+
+        if (changes.SetActive && changes.Active == false)
+        {
+            var targetIds = targets.Select(d => d.Id).ToList();
+            var blocking = await _db.Users.CountAsync(u => u.Active && targetIds.Contains(u.DepartmentId), ct);
+            if (blocking > 0)
+            {
+                throw AppException.Conflict("DEPARTMENT_HAS_ACTIVE_USERS",
+                    $"所选部门下仍有 {blocking} 名启用成员，请先调整成员后再停用。");
+            }
+        }
+
+        foreach (var department in targets)
+        {
+            if (changes.SetActive) department.Active = changes.Active!.Value;
+            if (sortOrder.HasValue) department.SortOrder = sortOrder.Value;
+        }
+        await _db.SaveChangesAsync(ct);
+        return new BatchUpdateResponse(targets.Count);
+    }
+
+    public async Task<BatchUpdateResponse> BatchUpdateSectionsAsync(BatchSectionUpdateRequest req, Actor actor, CancellationToken ct)
+    {
+        await RequireAdminAsync(actor, ct);
+        var changes = req.Changes ?? throw AppException.BadRequest("VALIDATION_ERROR", "缺少批量修改内容。");
+        if (!changes.SetActive && !changes.SetSortOrder)
+            throw AppException.BadRequest("VALIDATION_ERROR", "请至少选择一项要批量修改的属性。");
+        if (changes.SetActive && !changes.Active.HasValue)
+            throw AppException.BadRequest("VALIDATION_ERROR", "请选择批量修改后的状态。");
+        int? sortOrder = changes.SetSortOrder ? ValidateSortOrder(changes.SortOrder ?? -1) : null;
+        var ids = (req.Ids ?? Array.Empty<long>()).Distinct().ToList();
+        if (ids.Count == 0) throw AppException.BadRequest("VALIDATION_ERROR", "请先选择要批量修改的科室。");
+        var targets = await _db.Sections.Where(s => ids.Contains(s.Id)).OrderBy(s => s.Id).ToListAsync(ct);
+        if (targets.Count != ids.Count) throw AppException.NotFound("SECTION_NOT_FOUND", "部分所选科室不存在。");
+
+        if (changes.SetActive && changes.Active == false)
+        {
+            var targetIds = targets.Select(s => s.Id).ToList();
+            var blocking = await _db.Users.CountAsync(u => u.Active && u.SectionId != null && targetIds.Contains(u.SectionId.Value), ct);
+            if (blocking > 0)
+            {
+                throw AppException.Conflict("SECTION_HAS_ACTIVE_USERS",
+                    $"所选科室下仍有 {blocking} 名启用成员，请先调整成员后再停用。");
+            }
+        }
+
+        foreach (var section in targets)
+        {
+            if (changes.SetActive) section.Active = changes.Active!.Value;
+            if (sortOrder.HasValue) section.SortOrder = sortOrder.Value;
+        }
+        await _db.SaveChangesAsync(ct);
+        return new BatchUpdateResponse(targets.Count);
+    }
+
     private async Task RequireAdminAsync(Actor actor, CancellationToken ct)
     {
         var user = await _db.RequireActiveUserAsync(actor, ct);

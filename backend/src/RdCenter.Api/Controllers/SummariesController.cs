@@ -19,6 +19,11 @@ public sealed class SummariesController : ControllerBase
         [FromQuery] DateOnly? to = null,
         [FromQuery] long? departmentId = null,
         [FromQuery] long? userId = null,
+        [FromQuery] long? sectionId = null,
+        [FromQuery] long? projectId = null,
+        [FromQuery] string? userKeyword = null,
+        [FromQuery] string? departmentKeyword = null,
         CancellationToken ct = default) =>
-        Ok(await _summaries.GetWorkHoursAsync(granularity, from, to, departmentId, userId, ct));
+        Ok(await _summaries.GetWorkHoursAsync(granularity, from, to, departmentId, userId, ct,
+            sectionId, projectId, userKeyword, departmentKeyword));
 }

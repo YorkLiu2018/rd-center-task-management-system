@@ -95,6 +95,28 @@ public sealed class ProjectService
             project.Active, project.SortOrder, taskCount);
     }
 
+    public async Task<BatchUpdateResponse> BatchUpdateAsync(BatchProjectUpdateRequest req, Actor actor, CancellationToken ct)
+    {
+        await RequireAdminAsync(actor, ct);
+        var changes = req.Changes ?? throw AppException.BadRequest("VALIDATION_ERROR", "缺少批量修改内容。");
+        if (!changes.SetActive && !changes.SetSortOrder)
+            throw AppException.BadRequest("VALIDATION_ERROR", "请至少选择一项要批量修改的属性。");
+        if (changes.SetActive && !changes.Active.HasValue)
+            throw AppException.BadRequest("VALIDATION_ERROR", "请选择批量修改后的状态。");
+        int? sortOrder = changes.SetSortOrder ? ValidateSortOrder(changes.SortOrder ?? -1) : null;
+        var ids = (req.Ids ?? Array.Empty<long>()).Distinct().ToList();
+        if (ids.Count == 0) throw AppException.BadRequest("VALIDATION_ERROR", "请先选择要批量修改的项目。");
+        var targets = await _db.Projects.Where(p => ids.Contains(p.Id)).OrderBy(p => p.Id).ToListAsync(ct);
+        if (targets.Count != ids.Count) throw AppException.NotFound("PROJECT_NOT_FOUND", "部分所选项目不存在。");
+        foreach (var project in targets)
+        {
+            if (changes.SetActive) project.Active = changes.Active!.Value;
+            if (sortOrder.HasValue) project.SortOrder = sortOrder.Value;
+        }
+        await _db.SaveChangesAsync(ct);
+        return new BatchUpdateResponse(targets.Count);
+    }
+
     /// <summary>任务创建/更新时校验项目：可为空；不存在报错；已停用项目不允许新关联（保留原关联可编辑）。</summary>
     public async Task<long?> ResolveForTaskAsync(long? projectId, long? currentProjectId, CancellationToken ct)
     {

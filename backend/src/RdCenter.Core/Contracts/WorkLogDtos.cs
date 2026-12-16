@@ -35,4 +35,8 @@ public sealed record WorkLogQueryParams(
     string? Keyword,
     long? ProjectId,
     int Page,
-    int PageSize);
+    int PageSize,
+    string? UserKeyword = null,
+    string? DepartmentKeyword = null,
+    decimal? HoursMin = null,
+    decimal? HoursMax = null);

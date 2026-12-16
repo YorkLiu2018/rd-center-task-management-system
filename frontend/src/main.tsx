@@ -7,6 +7,7 @@ import './styles/layout.css';
 import './styles/components.css';
 import './styles/pages.css';
 import './styles/new-features.css';
+import './styles/round4.css';
 import { applyInitialPreferences } from './preferences/PreferencesContext';
 import App from './App';
 

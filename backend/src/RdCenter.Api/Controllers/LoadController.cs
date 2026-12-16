@@ -63,7 +63,9 @@ public sealed class LoadController : ControllerBase
         [FromQuery] long? projectId = null,
         [FromQuery] string? keyword = null,
         [FromQuery] string? sort = null,
+        [FromQuery] long? directLeaderId = null,
+        [FromQuery] long? indirectLeaderId = null,
         CancellationToken ct = default) =>
         Ok(await _load.GetOverviewAsync(granularity, from, to, groupId, departmentId, sectionId,
-            projectId, keyword, sort, ct));
+            projectId, keyword, sort, ct, directLeaderId, indirectLeaderId));
 }

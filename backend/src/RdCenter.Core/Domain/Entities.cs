@@ -43,6 +43,10 @@ public class User
     public string Name { get; set; } = string.Empty;
     public long DepartmentId { get; set; }
     public long? SectionId { get; set; }
+    /// <summary>N+1 直接领导（必须是现有成员，不能是自己）。</summary>
+    public long? DirectLeaderId { get; set; }
+    /// <summary>N+2 间接领导（必须是现有成员，不能是自己）。</summary>
+    public long? IndirectLeaderId { get; set; }
     /// <summary>admin | manager | member</summary>
     public string Role { get; set; } = Roles.Member;
     public bool Active { get; set; } = true;
@@ -53,6 +57,12 @@ public class User
 
     public Department? Department { get; set; }
     public Section? Section { get; set; }
+    public User? DirectLeader { get; set; }
+    public User? IndirectLeader { get; set; }
+    /// <summary>直接下属（N+1 领导为本成员）。</summary>
+    public ICollection<User> DirectReports { get; set; } = new List<User>();
+    /// <summary>间接下属（N+2 领导为本成员）。</summary>
+    public ICollection<User> IndirectReports { get; set; } = new List<User>();
 }
 
 public class TaskItem
@@ -171,4 +181,73 @@ public class LoadGroupMember
 
     public LoadGroup? LoadGroup { get; set; }
     public User? User { get; set; }
+}
+
+/// <summary>会议纪要：按部门 / 科室 / 项目组 / 其它类型记录会议内容、决议与待办。</summary>
+public class MeetingMinute
+{
+    public long Id { get; set; }
+    public string Title { get; set; } = string.Empty;
+    /// <summary>department | section | project | other</summary>
+    public string MeetingType { get; set; } = MeetingTypes.Other;
+    public long DepartmentId { get; set; }
+    public long? SectionId { get; set; }
+    public long? ProjectId { get; set; }
+    public DateOnly MeetingDate { get; set; }
+    public string? Location { get; set; }
+    /// <summary>参会人员（逗号/顿号分隔的自由文本）。</summary>
+    public string? Attendees { get; set; }
+    public string? Content { get; set; }
+    public string? Decisions { get; set; }
+    public long CreatedById { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public DateTime UpdatedAt { get; set; }
+
+    public Department? Department { get; set; }
+    public Section? Section { get; set; }
+    public Project? Project { get; set; }
+    public User? CreatedBy { get; set; }
+    public ICollection<MeetingTodo> Todos { get; set; } = new List<MeetingTodo>();
+}
+
+/// <summary>会议待办：由会议纪要派生，指派给具体成员；在负责人及其直接 / 间接领导的敏捷看板独立看板展示，直至关闭。</summary>
+public class MeetingTodo
+{
+    public long Id { get; set; }
+    public long MeetingId { get; set; }
+    public long DepartmentId { get; set; }
+    public long? SectionId { get; set; }
+    public string Title { get; set; } = string.Empty;
+    public string? Description { get; set; }
+    public long AssigneeId { get; set; }
+    public DateOnly? DueDate { get; set; }
+    /// <summary>open | in_progress | done | closed</summary>
+    public string Status { get; set; } = MeetingTodoStatuses.Open;
+    /// <summary>最新进展说明（每次更新状态时可由成员填写）。</summary>
+    public string? ProgressNote { get; set; }
+    public DateTime? ClosedAt { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public DateTime UpdatedAt { get; set; }
+
+    public MeetingMinute? Meeting { get; set; }
+    public User? Assignee { get; set; }
+    public Department? Department { get; set; }
+    public Section? Section { get; set; }
+    public ICollection<MeetingTodoLog> Logs { get; set; } = new List<MeetingTodoLog>();
+}
+
+/// <summary>待办进展记录：追加式记录状态变化与进展说明。</summary>
+public class MeetingTodoLog
+{
+    public long Id { get; set; }
+    public long MeetingTodoId { get; set; }
+    public long DepartmentId { get; set; }
+    public string? FromStatus { get; set; }
+    public string ToStatus { get; set; } = string.Empty;
+    public string? Note { get; set; }
+    public long CreatedById { get; set; }
+    public DateTime CreatedAt { get; set; }
+
+    public MeetingTodo? Todo { get; set; }
+    public User? CreatedBy { get; set; }
 }

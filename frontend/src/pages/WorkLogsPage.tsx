@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarDays, Clock3, Edit3, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
+import { CalendarDays, ChevronDown, ChevronUp, Clock3, Edit3, Plus, RotateCcw, Search, SlidersHorizontal, Trash2, X } from 'lucide-react';
 import { getErrorMessage } from '../api/client';
 import { departmentsApi, projectsApi, workLogsApi } from '../api/endpoints';
 import type { CurrentUser, UserOption, WorkLog } from '../api/types';
@@ -48,6 +48,13 @@ export function WorkLogsPage() {
   const [projectId, setProjectId] = useState<number | ''>('');
   const [from, setFrom] = useState(defaultFrom);
   const [to, setTo] = useState(today);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [userKeyword, setUserKeyword] = useState('');
+  const userKeywordDebounced = useDebouncedValue(userKeyword.trim(), 300);
+  const [departmentKeyword, setDepartmentKeyword] = useState('');
+  const departmentKeywordDebounced = useDebouncedValue(departmentKeyword.trim(), 300);
+  const [hoursMin, setHoursMin] = useState('');
+  const [hoursMax, setHoursMax] = useState('');
   const [page, setPage] = useState(1);
 
   const [formState, setFormState] = useState<{ open: boolean; log: WorkLog | null }>({ open: false, log: null });
@@ -64,9 +71,25 @@ export function WorkLogsPage() {
     projectId: number | '';
     from: string;
     to: string;
+    userKeyword: string;
+    departmentKeyword: string;
+    hoursMin: number | '';
+    hoursMax: number | '';
   }>(
-    () => ({ userId, keyword: keywordDebounced, departmentId, sectionId, projectId, from, to }),
-    [userId, keywordDebounced, departmentId, sectionId, projectId, from, to],
+    () => ({
+      userId,
+      keyword: keywordDebounced,
+      departmentId,
+      sectionId,
+      projectId,
+      from,
+      to,
+      userKeyword: userKeywordDebounced,
+      departmentKeyword: departmentKeywordDebounced,
+      hoursMin: hoursMin === '' ? '' : Number(hoursMin),
+      hoursMax: hoursMax === '' ? '' : Number(hoursMax),
+    }),
+    [userId, keywordDebounced, departmentId, sectionId, projectId, from, to, userKeywordDebounced, departmentKeywordDebounced, hoursMin, hoursMax],
   );
 
   useEffect(() => {
@@ -122,9 +145,22 @@ export function WorkLogsPage() {
     return Array.from(map.entries());
   }, [items]);
 
+  const advancedCount =
+    (userKeyword.trim() ? 1 : 0) +
+    (departmentKeyword.trim() ? 1 : 0) +
+    (hoursMin !== '' ? 1 : 0) +
+    (hoursMax !== '' ? 1 : 0);
+
   const hasFilters = Boolean(
-    userId !== user?.id || keyword || departmentId !== '' || sectionId !== '' || projectId !== '' || from !== defaultFrom || to !== today,
+    userId !== user?.id || keyword || departmentId !== '' || sectionId !== '' || projectId !== '' || from !== defaultFrom || to !== today || advancedCount > 0,
   );
+
+  const clearAdvanced = () => {
+    setUserKeyword('');
+    setDepartmentKeyword('');
+    setHoursMin('');
+    setHoursMax('');
+  };
 
   const resetFilters = () => {
     setSelectedUser(selfOption);
@@ -134,6 +170,7 @@ export function WorkLogsPage() {
     setProjectId('');
     setFrom(defaultFrom);
     setTo(today);
+    clearAdvanced();
   };
 
   const handleDepartmentChange = (value: string) => {
@@ -232,6 +269,17 @@ export function WorkLogsPage() {
             aria-label={t('结束日期')}
           />
         </div>
+        <Button
+          variant={advancedOpen ? 'primary' : 'secondary'}
+          size="sm"
+          icon={<SlidersHorizontal size={14} />}
+          onClick={() => setAdvancedOpen((open) => !open)}
+          aria-expanded={advancedOpen}
+        >
+          {t('高级查询')}
+          {advancedCount > 0 && <span className="advanced-count">{advancedCount}</span>}
+          {advancedOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+        </Button>
         {hasFilters && (
           <Button variant="ghost" size="sm" icon={<RotateCcw size={14} />} onClick={resetFilters}>
             {t('重置筛选')}
@@ -241,6 +289,73 @@ export function WorkLogsPage() {
           {logsQuery.data ? t('共 {count} 条', { count: logsQuery.data.total }) : ''}
         </span>
       </div>
+
+      {advancedOpen && (
+        <div className="advanced-panel" aria-label={t('工时日志高级查询条件')}>
+          <div className="advanced-panel-head">
+            <p className="advanced-panel-title">
+              <SlidersHorizontal size={14} aria-hidden="true" />
+              {t('高级查询与模糊匹配')}
+            </p>
+            <Button variant="ghost" size="sm" onClick={clearAdvanced}>
+              {t('重置高级条件')}
+            </Button>
+          </div>
+          <div className="advanced-grid">
+            <label className="field">
+              <span className="field-label">{t('成员姓名 / 账号（模糊）')}</span>
+              <input
+                className="input"
+                value={userKeyword}
+                onChange={(event) => setUserKeyword(event.target.value)}
+                placeholder={t('例如：陈思远 或 alice')}
+              />
+            </label>
+            <label className="field">
+              <span className="field-label">{t('部门名称（模糊）')}</span>
+              <input
+                className="input"
+                value={departmentKeyword}
+                onChange={(event) => setDepartmentKeyword(event.target.value)}
+                placeholder={t('例如：软件、测试、硬件')}
+              />
+            </label>
+            <label className="field">
+              <span className="field-label">{t('最小工时（小时）')}</span>
+              <input
+                className="input"
+                type="number"
+                min={0}
+                max={24}
+                step={0.25}
+                value={hoursMin}
+                onChange={(event) => setHoursMin(event.target.value)}
+                placeholder="0"
+              />
+            </label>
+            <label className="field">
+              <span className="field-label">{t('最大工时（小时）')}</span>
+              <input
+                className="input"
+                type="number"
+                min={0}
+                max={24}
+                step={0.25}
+                value={hoursMax}
+                onChange={(event) => setHoursMax(event.target.value)}
+                placeholder="24"
+              />
+            </label>
+          </div>
+          {advancedCount > 0 && (
+            <div className="advanced-panel-foot">
+              <Button variant="ghost" size="sm" icon={<X size={13} />} onClick={clearAdvanced}>
+                {t('清空高级条件')}
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
 
       {rangeInvalid ? (
         <div className="panel">

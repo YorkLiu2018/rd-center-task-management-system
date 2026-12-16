@@ -40,6 +40,11 @@ public sealed class ConfigController : ControllerBase
         long id, [FromBody] SaveProjectRequest request, CancellationToken ct) =>
         Ok(await _projects.UpdateAsync(id, request, User.GetActor(), ct));
 
+    [HttpPost("projects/batch-update")]
+    public async Task<ActionResult<BatchUpdateResponse>> BatchUpdateProjects(
+        [FromBody] BatchProjectUpdateRequest request, CancellationToken ct) =>
+        Ok(await _projects.BatchUpdateAsync(request, User.GetActor(), ct));
+
     [HttpGet("departments")]
     public async Task<ActionResult<IReadOnlyList<DepartmentAdminDto>>> ListDepartments(CancellationToken ct) =>
         Ok(await _config.ListDepartmentsAsync(User.GetActor(), ct));
@@ -55,6 +60,11 @@ public sealed class ConfigController : ControllerBase
     public async Task<ActionResult<DepartmentAdminDto>> UpdateDepartment(
         long id, [FromBody] SaveDepartmentRequest request, CancellationToken ct) =>
         Ok(await _config.UpdateDepartmentAsync(id, request, User.GetActor(), ct));
+
+    [HttpPost("departments/batch-update")]
+    public async Task<ActionResult<BatchUpdateResponse>> BatchUpdateDepartments(
+        [FromBody] BatchDepartmentUpdateRequest request, CancellationToken ct) =>
+        Ok(await _config.BatchUpdateDepartmentsAsync(request, User.GetActor(), ct));
 
     [HttpGet("sections")]
     public async Task<ActionResult<IReadOnlyList<SectionAdminDto>>> ListSections(
@@ -72,6 +82,11 @@ public sealed class ConfigController : ControllerBase
     public async Task<ActionResult<SectionAdminDto>> UpdateSection(
         long id, [FromBody] SaveSectionRequest request, CancellationToken ct) =>
         Ok(await _config.UpdateSectionAsync(id, request, User.GetActor(), ct));
+
+    [HttpPost("sections/batch-update")]
+    public async Task<ActionResult<BatchUpdateResponse>> BatchUpdateSections(
+        [FromBody] BatchSectionUpdateRequest request, CancellationToken ct) =>
+        Ok(await _config.BatchUpdateSectionsAsync(request, User.GetActor(), ct));
 
     [HttpGet("settings")]
     public async Task<ActionResult<ContactDto>> GetSettings(CancellationToken ct) =>

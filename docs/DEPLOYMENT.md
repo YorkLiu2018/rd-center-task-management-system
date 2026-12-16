@@ -1,6 +1,9 @@
 # Windows Server + IIS 部署手册
 
-本文档面向研发中心运维 / 管理员，说明如何把「研发中心北辰管理系统」部署到 Windows Server + 已有 MySQL 8.0 环境。应用层无状态，可横向扩展；前端构建产物与 API 由同一个 IIS 站点托管（同源，无需额外 CORS 或反向代理）。
+本文档面向研发中心运维 / 管理员，说明如何把「研发中心北辰管理系统」部署到 Windows Server + 已有 MySQL 8.0 环境。应用层无状态，可横向扩展。提供两种部署方式：
+
+- **方式一（本文第 1–9 节）**：IIS 站点托管发布包（`dist/publish`），适合已有 IIS 运维体系的服务器；
+- **方式二（第 10 节）**：**Windows 安装向导安装包**（`dist/RdCenterTaskManagement-Setup-1.0.0.exe`），双击向导一键完成数据库初始化、生产配置、Windows 自启动服务注册、防火墙规则与健康检查，内置自包含 .NET 8 运行时，无需安装 .NET 或配置 IIS。
 
 ## 1. 服务器前置
 
@@ -33,9 +36,10 @@
    ```
    公式：`应用实例数 × 每实例最大连接数 < MySQL max_connections × 0.8`。
    例：`max_connections=151` 时预留 20% 余量 = 120；单实例 20 连接（占 13%），4 实例 80 连接（占 53%）仍安全。不要把 `MaximumPoolSize` 调到上百来“优化”。
-5. 备份策略建议：每日 `mysqldump --single-transaction --routines --triggers` 全量 + binlog 增量；定期演练恢复。看板快照可随时重算，核心数据是 `users / sections / projects / tasks / work_logs / task_status_history / load_groups / load_group_members`，`system_settings` 保存「联系我们」等配置。
+5. 备份策略建议：每日 `mysqldump --single-transaction --routines --triggers` 全量 + binlog 增量；定期演练恢复。看板快照可随时重算，核心数据是 `users / sections / projects / tasks / work_logs / task_status_history / load_groups / load_group_members / meeting_minutes / meeting_todos / meeting_todo_logs`，`system_settings` 保存「联系我们」等配置。
 6. 从第一轮版本升级时，迁移 `AddSectionsConfigAndReports` 会自动执行：为已有部门补建启用状态的「{部门名}综合科」、回填 `users / tasks / work_logs / task_status_history / board_snapshots` 的 `section_id`、补齐 `token_version` 默认值、写入默认联系信息（刘昌元 / `liuchangyuan@btl-auto.com`）与 `departments.active` 默认启用。升级前请先完整备份。
-7. 从第二轮版本升级到本轮（第三轮）时，迁移 `AddProjectsAndLoadGroups` 会自动执行：新建 `projects`（客户名称 / 项目代号 / 项目编号，代号与编号全局唯一）、`load_groups`、`load_group_members` 三张表；为 `tasks` 增加可空列 `project_id` 与外键（`ON DELETE SET NULL`）及索引。存量任务 `project_id` 保持为空，不强制回填；管理员在「系统配置 → 项目管理」配置客户项目后，成员即可在任务管理中为任务选择项目。升级前请先完整备份。
+7. 从第二轮版本升级到第三轮时，迁移 `AddProjectsAndLoadGroups` 会自动执行：新建 `projects`（客户名称 / 项目代号 / 项目编号，代号与编号全局唯一）、`load_groups`、`load_group_members` 三张表；为 `tasks` 增加可空列 `project_id` 与外键（`ON DELETE SET NULL`）及索引。存量任务 `project_id` 保持为空，不强制回填；管理员在「系统配置 → 项目管理」配置客户项目后，成员即可在任务管理中为任务选择项目。升级前请先完整备份。
+8. 从第三轮版本升级到第四轮时，迁移 `AddMeetingsLeadersAndTodos` 会自动执行：`users` 增加可空列 `direct_leader_id`、`indirect_leader_id`（指向 `users` 的自引用外键 `ON DELETE SET NULL` 及普通索引，非唯一）；新建 `meeting_minutes`、`meeting_todos`、`meeting_todo_logs`（均带 `department_id`）。存量成员领导字段为空、会议为空，升级后由管理员在「成员管理」为成员配置 N+1 直接领导 / N+2 间接领导后，领导即可在敏捷看板查看下属会议待办进展。升级前请先完整备份。
 
 ## 3. 构建发布包（构建机执行）
 
@@ -183,7 +187,7 @@ dotnet publish backend/src/RdCenter.Api/RdCenter.Api.csproj -c Release -o dist/p
 1. 备份数据库（`mysqldump --single-transaction --routines --triggers rd_center_tasks > backup.sql`）。
 2. 构建新发布包；保留上一版站点目录副本（如 `D:\Sites\rd-center-tasks.prev`）。
 3. 停止或回收应用池 → 同步新文件（不要删除站点目录外的配置备份）→ 启动。若启用 `AutoMigrate`，新迁移在启动时执行；否则先执行迁移。
-4. 冒烟：`GET /api/health`、登录、打开「敏捷看板」、刷新快照、查看一条工时日志；在「系统配置 → 项目管理」确认项目列表可读取、任务可选择项目；打开「负荷管理」「使用说明」页面正常。
+4. 冒烟：`GET /api/health`、登录、打开「敏捷看板」、刷新快照、查看一条工时日志；在「系统配置 → 项目管理」确认项目列表可读取、任务可选择项目；打开「负荷管理」「使用说明」「会议纪要」页面正常；在「会议纪要」可新建会议并添加待办，在敏捷看板选中成员可见独立「会议纪要与待办」看板，Excel / Word 导出可下载。
 5. 回滚：应用目录切回上一版；数据库回滚需在维护窗口用备份恢复（EF 迁移的 Down 仅在明确需要时手工执行）。
 
 ## 8. 安全检查清单
@@ -199,13 +203,14 @@ dotnet publish backend/src/RdCenter.Api/RdCenter.Api.csproj -c Release -o dist/p
 - [ ] 若启用 Redis：设置密码、仅内网访问、限制最大内存策略
 - [ ] 验证报表导出：Excel 与 PDF 均可下载且 PDF 中文显示正常（服务器中文字体可用）
 - [ ] 验证「联系我们」与登录页底部展示的开发者信息为最新配置
+- [ ] 验证新增功能：成员 N+1 / N+2 领导配置与批量修改、会议纪要及待办（Excel / Word 导出）、所有模块高级查询
 - [ ] 应用池回收 / 服务器重启后，验证后台快照刷新日志与看板显示
 
 ## 9. 生产模式冒烟命令（PowerShell / curl）
 
 ```powershell
 curl.exe http://<host>/api/health
-foreach ($p in @('/','/board','/tasks','/worklogs','/summary','/load','/reports','/guide','/contact')) {
+foreach ($p in @('/','/board','/meetings','/tasks','/worklogs','/summary','/load','/reports','/guide','/contact')) {
   curl.exe -o NUL -w "$p %{http_code} %{content_type}`n" "http://<host>$p"   # 均应为 200 text/html（SPA 回退）
 }
 curl.exe -s -X POST http://<host>/api/auth/login -H "Content-Type: application/json" -d '{"username":"<账号>","password":"<密码>"}'
@@ -216,6 +221,70 @@ curl.exe -s -H "Authorization: Bearer <token>" "http://<host>/api/load/overview?
 curl.exe -s -H "Authorization: Bearer <token>" "http://<host>/api/reports/overview?granularity=month"
 # 可选：带 projectId=<项目ID> 验证按项目筛选与导出（projectId 从 /api/projects 返回中获取）
 curl.exe -s -H "Authorization: Bearer <token>" "http://<host>/api/reports/overview?granularity=month&projectId=1"
+# 会议纪要与待办（按日/月/季/年/任意时段）、看板待办看板、导出（需先 GET /api/users/search 获取成员 ID）
+curl.exe -s -H "Authorization: Bearer <token>" "http://<host>/api/meetings?granularity=month&pageSize=10"
+curl.exe -s -H "Authorization: Bearer <token>" "http://<host>/api/meetings/todo-board/<成员ID>"
+curl.exe -H "Authorization: Bearer <token>" -o meetings.xlsx "http://<host>/api/meetings/export?format=xlsx&granularity=month"
+curl.exe -H "Authorization: Bearer <token>" -o meetings.docx "http://<host>/api/meetings/export?format=docx&granularity=month"
+# 高级查询示例：成员管理按直接领导筛选、配置批量接口（POST JSON 略）
+curl.exe -s -H "Authorization: Bearer <token>" "http://<host>/api/users/search?status=all&directLeaderId=<成员ID>"
 ```
 
-本轮实际验证（第三轮发布包）：`dist/publish` 在 `ASPNETCORE_ENVIRONMENT=Production` 下本地单站点启动成功；`/`、`/board`、`/reports`、`/load`、`/guide` 等路由返回 SPA 回退，`/api/health`、登录、`/api/system/initial-admin-hint`、`/api/projects`、`/api/load/groups`、`/api/load/overview`（按日 / 按月 / 按季 / 按年 / 任意时段）、`/api/reports/overview`（含 `projectId` 与按项目统计）、`/api/users/search`、`/api/system/contact`、`/api/reports/export`（xlsx 含「按项目」工作表 / pdf 真实下载与文件头）、`/api/*` 404 JSON、`/assets/*` immutable 缓存头均验证通过。IIS 与真实 Redis 服务未在本机安装，故未做真实 IIS 托管与 Redis 联机验证。
+本轮实际验证（第四轮发布包与自包含安装载荷）：Production 模式下本地单站点启动成功；`/`、`/board`、`/meetings`、`/tasks`、`/worklogs`、`/summary`、`/load`、`/reports`、`/guide`、`/contact` 返回 SPA 回退；`/api/health`、登录、`/api/system/initial-admin-hint`、`/api/projects`、`/api/meetings`（列表 / 新建 / 待办 / 看板）、`/api/meetings/export`（xlsx 四工作表 / docx 真实下载与文件头）、`/api/load/groups`、`/api/load/overview`（5 种粒度）、`/api/reports/overview`（含 `projectId` 与按项目统计 / 高级模糊筛选）、`/api/users/search`、`/api/users/search-ids`、`/api/users/batch-update`、配置批量接口、`/api/system/contact`、`/api/reports/export`（xlsx 8 表 / pdf）、`/api/*` 404 JSON、`/assets/*` immutable 缓存头均验证通过。IIS 与真实 Redis 服务未在本机安装，故未做真实 IIS 托管与 Redis 联机验证。
+
+## 10. Windows 安装向导一键部署（可选，替代 IIS）
+
+适用于希望在一台 Windows 机器上快速完成部署的场景（Windows 10/11 或 Windows Server 2019/2022 64 位，已安装并启动 MySQL 8.0+）。
+
+### 10.1 构建安装包（构建机）
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1
+```
+
+或手动：
+
+```bash
+# 1) 构建前端并复制到 wwwroot
+cd frontend && npm run build
+cd .. && rm -rf backend/src/RdCenter.Api/wwwroot && mkdir -p backend/src/RdCenter.Api/wwwroot
+cp -r frontend/dist/. backend/src/RdCenter.Api/wwwroot/
+# 2) 自包含发布（win-x64，目标机无需安装 .NET）
+dotnet publish backend/src/RdCenter.Api/RdCenter.Api.csproj -c Release -r win-x64 --self-contained true -o dist/installer-app
+# 3) Inno Setup 编译（ISCC 位于 D:\TOOLS\InnoSetup6）
+"D:\TOOLS\InnoSetup6\ISCC.exe" installer\RdCenterTaskManagement.iss
+```
+
+产物：`dist/RdCenterTaskManagement-Setup-1.0.0.exe`（约 48 MB）。安装包结构：
+- 自包含程序与前端页面（`dist/installer-app` 全部文件，含 `RdCenter.Api.exe` 与 `wwwroot`）；
+- `installer/install-service.ps1`（建库建账号、写生产配置、注册并启动 Windows 服务、防火墙规则、健康检查、关闭引导管理员后重启）；
+- `installer/uninstall-service.ps1`（卸载时停止并删除服务与防火墙规则）；
+- `installer/README-INSTALL.txt`（安装 / 静默安装 / 运维说明）与简体中文向导语言文件。
+
+### 10.2 安装向导（管理员交互）
+
+1. 以管理员身份双击 `RdCenterTaskManagement-Setup-1.0.0.exe`；向导：欢迎 → 安装目录（默认 `C:\Program Files\RdCenterTaskManagement`）→ MySQL 配置页 → 服务与管理员配置页 → 准备安装 → 安装完成。
+2. **MySQL 配置页**：主机（默认 127.0.0.1）、端口（3306）、数据库名（rd_center_tasks）、应用账号（rd_app）与应用密码（默认随机生成，可修改；不能含分号 / 引号 / 换行）、MySQL 管理员账号（root）与密码。安装脚本会执行 `CREATE DATABASE IF NOT EXISTS`、创建 / 更新应用账号并授予该库全部权限、尝试 `SET GLOBAL log_bin_trust_function_creators = 1`（创建工时触发器需要）。
+3. **服务与管理员配置页**：服务端口（默认 5080）、管理员账号（默认 admin）、管理员姓名、管理员密码（默认随机 8–72 位，请牢记）。安装后自动写入 `appsettings.Production.json`（随机 48 字节 JWT 密钥、`AutoMigrate=true`、`SeedDemoData=false`、`BootstrapAdmin` 首次创建管理员、`Urls=http://0.0.0.0:<端口>`），并限制文件权限为 SYSTEM 只读、Administrators 完全控制。
+4. 点击安装后自动执行：停止并移除同名旧服务（升级场景）→ 复制文件 → 运行 `install-service.ps1`（建库授权 → 写配置 → 注册自动启动服务 `RdCenterTaskManagement` 与失败自动重启策略 → 防火墙入站规则 `RdCenter Task Management` → 启动服务等待 `/api/health` → 首次启动自动迁移并创建管理员 → 关闭 `BootstrapAdmin.Enabled` 并重启 → 再次健康检查）→ 安装完成页可勾选“打开研发中心北辰管理系统”（浏览器访问 `http://localhost:<端口>`）。
+5. 若初始化或服务注册失败，向导会报错并回滚/提示查看 `<安装目录>\install.log`；修正 MySQL 连接信息或管理员权限后重新运行安装程序即可（升级不会删除现有数据库数据）。
+
+### 10.3 静默安装（批量部署）
+
+```bat
+RdCenterTaskManagement-Setup-1.0.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART ^
+  /DIR="D:\RdCenterTaskManagement" ^
+  /PORT=5080 /DBHOST=127.0.0.1 /DBPORT=3306 /DBNAME=rd_center_tasks ^
+  /DBUSER=rd_app /DBPASSWORD=<应用库密码> /DBROOTUSER=root /DBROOTPASSWORD=<root密码> ^
+  /ADMINUSER=admin /ADMINNAME=Administrator /ADMINPASSWORD=<管理员密码>
+```
+
+参数会覆盖向导默认值；静默安装仍会执行数据库初始化、Windows 服务注册、防火墙与健康检查，需管理员权限。
+
+### 10.4 运维、升级与卸载
+
+- 服务：`sc query RdCenterTaskManagement` / `sc stop RdCenterTaskManagement` / `sc start RdCenterTaskManagement`；服务显示名 `RdCenter Task Management System`，启动类型自动，失败按 5s / 10s / 30s 重启。
+- 配置：`<安装目录>\appsettings.Production.json`；修改后重启服务；`install.log` 记录安装步骤（不含明文密码）。
+- 升级：运行新版安装程序并选择相同目录，`PrepareToInstall` 会先停止并移除旧服务，覆盖文件后重新初始化服务（数据库迁移保持幂等，数据保留）。
+- 卸载：设置 → 应用 → 研发中心北辰管理系统（或开始菜单卸载）；`[UninstallRun]` 先停止并删除服务、删除防火墙规则，再删除程序文件与生成的配置；**数据库与数据保留**，如需彻底清理请 DBA 手工 `DROP DATABASE`。
+- 未在本机实际执行安装向导的说明：本机自动化验证环境禁止执行包含提权、Windows 服务注册、防火墙规则与 PowerShell ExecutionPolicy 绕过的安装程序，因此自动验证覆盖到“安装包编译成功、安装 / 卸载脚本语法通过、自包含载荷 Production 冒烟通过”；完整安装与卸载流程请在测试机或本机以管理员身份双击安装包验证（详见 README 与 `installer/README-INSTALL.txt`）。

@@ -145,6 +145,12 @@ public class WorkLogAndSchemaTests : IntegrationTestBase
             Assert.Contains("projects.ux_projects_project_number:project_number", indexes);
             Assert.Contains("load_groups.ux_load_groups_name:name", indexes);
             Assert.Contains("load_group_members.ix_load_group_members_user_id:user_id", indexes);
+            Assert.Contains("users.ix_users_direct_leader_id:direct_leader_id", indexes);
+            Assert.Contains("users.ix_users_indirect_leader_id:indirect_leader_id", indexes);
+            Assert.Contains("meeting_minutes.ix_meeting_minutes_meeting_date_type:meeting_date,meeting_type", indexes);
+            Assert.Contains("meeting_todos.ix_meeting_todos_meeting_id:meeting_id", indexes);
+            Assert.Contains("meeting_todos.ix_meeting_todos_assignee_id_status:assignee_id,status", indexes);
+            Assert.Contains("meeting_todo_logs.ix_meeting_todo_logs_todo_id_created_at:meeting_todo_id,created_at", indexes);
 
             var triggers = await db.Database.SqlQueryRaw<string>(
                 "SELECT CONCAT(TRIGGER_NAME, ':', EVENT_MANIPULATION, ':', EVENT_OBJECT_TABLE) AS Value " +
@@ -156,7 +162,7 @@ public class WorkLogAndSchemaTests : IntegrationTestBase
             var departmentColumns = await db.Database.SqlQueryRaw<string>(
                 "SELECT CONCAT(TABLE_NAME, '.', COLUMN_NAME) AS Value " +
                 "FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND COLUMN_NAME = 'department_id'").ToListAsync();
-            foreach (var table in new[] { "users", "tasks", "work_logs", "task_status_history", "board_snapshots", "sections" })
+            foreach (var table in new[] { "users", "tasks", "work_logs", "task_status_history", "board_snapshots", "sections", "meeting_minutes", "meeting_todos", "meeting_todo_logs" })
             {
                 Assert.Contains($"{table}.department_id", departmentColumns);
             }
@@ -178,7 +184,7 @@ public class WorkLogAndSchemaTests : IntegrationTestBase
 
             var tables = await db.Database.SqlQueryRaw<string>(
                 "SELECT TABLE_NAME AS Value FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()").ToListAsync();
-            foreach (var table in new[] { "users", "tasks", "work_logs", "task_status_history", "board_snapshots", "sections", "system_settings", "projects", "load_groups", "load_group_members" })
+            foreach (var table in new[] { "users", "tasks", "work_logs", "task_status_history", "board_snapshots", "sections", "system_settings", "projects", "load_groups", "load_group_members", "meeting_minutes", "meeting_todos", "meeting_todo_logs" })
             {
                 Assert.Contains(table, tables);
             }

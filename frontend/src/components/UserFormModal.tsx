@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertCircle } from 'lucide-react';
 import { getErrorMessage } from '../api/client';
 import { departmentsApi, usersApi } from '../api/endpoints';
-import type { Department, Role, User } from '../api/types';
+import type { Department, Role, User, UserOption } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
 import { invalidateUsers } from '../lib/invalidation';
 import { roleLabel } from '../lib/taskFlow';
@@ -11,6 +11,7 @@ import { useI18n } from '../preferences/PreferencesContext';
 import { Modal } from './Modal';
 import { useToast } from './Toast';
 import { Button, Field } from './ui';
+import { UserPicker } from './UserPicker';
 
 interface UserFormModalProps {
   open: boolean;
@@ -38,6 +39,8 @@ export function UserFormModal({ open, target, departments, onClose }: UserFormMo
   const [role, setRole] = useState<Role>('member');
   const [password, setPassword] = useState('');
   const [active, setActive] = useState(true);
+  const [directLeader, setDirectLeader] = useState<UserOption | null>(null);
+  const [indirectLeader, setIndirectLeader] = useState<UserOption | null>(null);
   const [errors, setErrors] = useState<Errors>({});
   const [formError, setFormError] = useState('');
 
@@ -58,6 +61,32 @@ export function UserFormModal({ open, target, departments, onClose }: UserFormMo
     setRole(target?.role ?? 'member');
     setPassword('');
     setActive(target?.active ?? true);
+    setDirectLeader(
+      target?.directLeaderId
+        ? {
+            id: target.directLeaderId,
+            username: '',
+            name: target.directLeaderName ?? `#${target.directLeaderId}`,
+            departmentId: 0,
+            departmentName: '',
+            sectionId: null,
+            sectionName: null,
+          }
+        : null,
+    );
+    setIndirectLeader(
+      target?.indirectLeaderId
+        ? {
+            id: target.indirectLeaderId,
+            username: '',
+            name: target.indirectLeaderName ?? `#${target.indirectLeaderId}`,
+            departmentId: 0,
+            departmentName: '',
+            sectionId: null,
+            sectionName: null,
+          }
+        : null,
+    );
     setErrors({});
     setFormError('');
   }, [open, target, departments]);
@@ -80,6 +109,8 @@ export function UserFormModal({ open, target, departments, onClose }: UserFormMo
           role,
           active,
           password: null,
+          directLeaderId: directLeader?.id ?? null,
+          indirectLeaderId: indirectLeader?.id ?? null,
         });
       }
       return usersApi.create({
@@ -90,6 +121,8 @@ export function UserFormModal({ open, target, departments, onClose }: UserFormMo
         role,
         password,
         active,
+        directLeaderId: directLeader?.id ?? null,
+        indirectLeaderId: indirectLeader?.id ?? null,
       });
     },
     onSuccess: () => {
@@ -116,6 +149,9 @@ export function UserFormModal({ open, target, departments, onClose }: UserFormMo
     if (!departmentId) next.departmentId = t('请选择所属部门。');
     if (!sectionId) next.sectionId = t('请选择所属科室。');
     if (!['admin', 'manager', 'member'].includes(role)) next.role = t('请选择角色。');
+    if (isEdit && target && (directLeader?.id === target.id || indirectLeader?.id === target.id)) {
+      next.role = t('直接领导或间接领导不能是成员本人。');
+    }
 
     if (!isEdit && !password) next.password = t('请设置初始密码。');
     if (password && (password.length < 8 || password.length > 72)) next.password = t('密码长度需为 8-72 位。');
@@ -145,7 +181,7 @@ export function UserFormModal({ open, target, departments, onClose }: UserFormMo
       title={isEdit ? t('编辑成员') : t('新增成员')}
       description={
         isEdit
-          ? t('可调整部门、科室、角色与启用状态；成员调部门或科室后，其任务、工时与看板归属会同步更新。修改或复位密码请在成员管理列表中使用「密码」操作。')
+          ? t('可调整部门、科室、角色、直接领导、间接领导与启用状态；成员调部门或科室后，其任务、工时与看板归属会同步更新。修改或复位密码请在成员管理列表中使用「密码」操作。')
           : t('创建后成员可直接用用户名和密码登录；请妥善分发初始密码。科室可在「系统配置」中维护。')
       }
       size="md"
@@ -250,6 +286,30 @@ export function UserFormModal({ open, target, departments, onClose }: UserFormMo
             <option value="admin">{roleLabel('admin')}</option>
           </select>
         </Field>
+
+        <div className="field leader-field">
+          <span className="field-label">{t('直接领导（N+1）')}</span>
+          <UserPicker
+            value={directLeader}
+            onChange={setDirectLeader}
+            placeholder={t('输入姓名/账号搜索直接领导（可选）')}
+            ariaLabel={t('直接领导 N+1')}
+            allowClear
+          />
+          <span className="field-hint">{t('直接领导可在敏捷看板查看该成员的会议纪要与待办进展。')}</span>
+        </div>
+
+        <div className="field leader-field">
+          <span className="field-label">{t('间接领导（N+2）')}</span>
+          <UserPicker
+            value={indirectLeader}
+            onChange={setIndirectLeader}
+            placeholder={t('输入姓名/账号搜索间接领导（可选）')}
+            ariaLabel={t('间接领导 N+2')}
+            allowClear
+          />
+          <span className="field-hint">{t('间接领导可在敏捷看板查看该成员的会议纪要与待办进展。')}</span>
+        </div>
 
         {!isEdit && (
           <Field

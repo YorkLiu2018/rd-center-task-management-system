@@ -10,6 +10,7 @@ import { ContactPage } from './pages/ContactPage';
 import { GuidePage } from './pages/GuidePage';
 import { LoadPage } from './pages/LoadPage';
 import { LoginPage } from './pages/LoginPage';
+import { MeetingsPage } from './pages/MeetingsPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { ReportsPage } from './pages/ReportsPage';
 import { SummaryPage } from './pages/SummaryPage';
@@ -37,6 +38,7 @@ export default function App() {
                 >
                   <Route path="/" element={<Navigate to="/board" replace />} />
                   <Route path="/board" element={<BoardPage />} />
+                  <Route path="/meetings" element={<MeetingsPage />} />
                   <Route path="/tasks" element={<TasksPage />} />
                   <Route path="/work-logs" element={<WorkLogsPage />} />
                   <Route path="/summary" element={<SummaryPage />} />

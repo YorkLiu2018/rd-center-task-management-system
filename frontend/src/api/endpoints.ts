@@ -18,6 +18,17 @@ import type {
   LoadOverviewResponse,
   LoadSort,
   LoginResponse,
+  BatchConfigChanges,
+  BatchUpdateResponse,
+  BatchUserUpdatePayload,
+  MeetingMinute,
+  MeetingQuery,
+  MeetingTodo,
+  MeetingTodoBoard,
+  MeetingTodoStatus,
+  SaveMeetingPayload,
+  SaveMeetingTodoPayload,
+  UpdateMeetingTodoPayload,
   PagedResult,
   PersonTrendResponse,
   Project,
@@ -72,6 +83,8 @@ export interface UserSearchParams {
   role?: string;
   status?: 'active' | 'inactive' | 'all';
   projectId?: number | '';
+  directLeaderId?: number | '';
+  indirectLeaderId?: number | '';
   page?: number;
   pageSize?: number;
 }
@@ -88,10 +101,27 @@ export const usersApi = {
         role: params.role,
         status: params.status,
         projectId: params.projectId,
+        directLeaderId: params.directLeaderId,
+        indirectLeaderId: params.indirectLeaderId,
         page: params.page,
         pageSize: params.pageSize,
       })}`,
     ),
+  searchIds: (params: Omit<UserSearchParams, 'page' | 'pageSize'> = {}) =>
+    api<number[]>(
+      `/users/search-ids${qs({
+        keyword: params.keyword,
+        departmentId: params.departmentId,
+        sectionId: params.sectionId,
+        role: params.role,
+        status: params.status,
+        projectId: params.projectId,
+        directLeaderId: params.directLeaderId,
+        indirectLeaderId: params.indirectLeaderId,
+      })}`,
+    ),
+  batchUpdate: (payload: BatchUserUpdatePayload) =>
+    api<BatchUpdateResponse>('/users/batch-update', { method: 'POST', body: payload }),
   create: (payload: CreateUserPayload) => api<User>('/users', { method: 'POST', body: payload }),
   update: (id: number, payload: UpdateUserPayload) => api<User>(`/users/${id}`, { method: 'PUT', body: payload }),
   resetPassword: (id: number, payload: ResetPasswordPayload) =>
@@ -104,17 +134,23 @@ export const configApi = {
     api<DepartmentAdmin>('/config/departments', { method: 'POST', body: payload }),
   updateDepartment: (id: number, payload: { name: string; sortOrder: number; active: boolean }) =>
     api<DepartmentAdmin>(`/config/departments/${id}`, { method: 'PUT', body: payload }),
+  batchDepartments: (ids: number[], changes: BatchConfigChanges) =>
+    api<BatchUpdateResponse>('/config/departments/batch-update', { method: 'POST', body: { ids, changes } }),
   sections: (departmentId?: number | '') =>
     api<SectionAdmin[]>(`/config/sections${qs({ departmentId })}`),
   createSection: (payload: { departmentId: number; name: string; sortOrder: number; active: boolean }) =>
     api<SectionAdmin>('/config/sections', { method: 'POST', body: payload }),
   updateSection: (id: number, payload: { departmentId: number; name: string; sortOrder: number; active: boolean }) =>
     api<SectionAdmin>(`/config/sections/${id}`, { method: 'PUT', body: payload }),
+  batchSections: (ids: number[], changes: BatchConfigChanges) =>
+    api<BatchUpdateResponse>('/config/sections/batch-update', { method: 'POST', body: { ids, changes } }),
   projects: () => api<ProjectAdmin[]>('/config/projects'),
   createProject: (payload: { customerName: string; projectCode: string; projectNumber: string; sortOrder: number; active: boolean }) =>
     api<ProjectAdmin>('/config/projects', { method: 'POST', body: payload }),
   updateProject: (id: number, payload: { customerName: string; projectCode: string; projectNumber: string; sortOrder: number; active: boolean }) =>
     api<ProjectAdmin>(`/config/projects/${id}`, { method: 'PUT', body: payload }),
+  batchProjects: (ids: number[], changes: BatchConfigChanges) =>
+    api<BatchUpdateResponse>('/config/projects/batch-update', { method: 'POST', body: { ids, changes } }),
   settings: () => api<ContactInfo>('/config/settings'),
   updateSettings: (payload: { developerName: string; email: string }) =>
     api<ContactInfo>('/config/settings', { method: 'PUT', body: payload }),
@@ -181,6 +217,10 @@ export interface WorkLogQuery {
   sectionId?: number | '';
   keyword?: string;
   projectId?: number | '';
+  userKeyword?: string;
+  departmentKeyword?: string;
+  hoursMin?: number | '';
+  hoursMax?: number | '';
   page?: number;
   pageSize?: number;
 }
@@ -197,6 +237,10 @@ export const workLogsApi = {
         sectionId: params.sectionId,
         keyword: params.keyword,
         projectId: params.projectId,
+        userKeyword: params.userKeyword,
+        departmentKeyword: params.departmentKeyword,
+        hoursMin: params.hoursMin,
+        hoursMax: params.hoursMax,
         page: params.page,
         pageSize: params.pageSize,
       })}`,
@@ -226,6 +270,10 @@ export const summariesApi = {
     to: string;
     departmentId?: number | '';
     userId?: number | '';
+    sectionId?: number | '';
+    projectId?: number | '';
+    userKeyword?: string;
+    departmentKeyword?: string;
   }) =>
     api<WorkHoursSummary>(
       `/summaries/work-hours${qs({
@@ -234,6 +282,10 @@ export const summariesApi = {
         to: params.to,
         departmentId: params.departmentId,
         userId: params.userId,
+        sectionId: params.sectionId,
+        projectId: params.projectId,
+        userKeyword: params.userKeyword,
+        departmentKeyword: params.departmentKeyword,
       })}`,
     ),
 };
@@ -247,6 +299,8 @@ export interface ReportParams {
   userId?: number | '';
   role?: string;
   projectId?: number | '';
+  assigneeKeyword?: string;
+  departmentKeyword?: string;
 }
 
 export const reportsApi = {
@@ -261,6 +315,8 @@ export const reportsApi = {
         userId: params.userId,
         role: params.role,
         projectId: params.projectId,
+        assigneeKeyword: params.assigneeKeyword,
+        departmentKeyword: params.departmentKeyword,
       })}`,
     ),
   exportPath: (params: ReportParams, format: 'xlsx' | 'pdf', lang: 'zh' | 'en') =>
@@ -275,6 +331,8 @@ export const reportsApi = {
       userId: params.userId,
       role: params.role,
       projectId: params.projectId,
+      assigneeKeyword: params.assigneeKeyword,
+      departmentKeyword: params.departmentKeyword,
     })}`,
 };
 
@@ -288,6 +346,8 @@ export interface LoadOverviewParams {
   projectId?: number | '';
   keyword?: string;
   sort?: LoadSort;
+  directLeaderId?: number | '';
+  indirectLeaderId?: number | '';
 }
 
 export const loadApi = {
@@ -314,6 +374,43 @@ export const loadApi = {
         projectId: params.projectId,
         keyword: params.keyword,
         sort: params.sort,
+        directLeaderId: params.directLeaderId,
+        indirectLeaderId: params.indirectLeaderId,
       })}`,
     ),
+};
+
+function meetingQueryParams(params: MeetingQuery): Record<string, QueryValue> {
+  return {
+    granularity: params.granularity,
+    from: params.from,
+    to: params.to,
+    meetingType: params.meetingType,
+    departmentId: params.departmentId,
+    sectionId: params.sectionId,
+    projectId: params.projectId,
+    assigneeId: params.assigneeId,
+    todoStatus: params.todoStatus,
+    keyword: params.keyword,
+    page: params.page,
+    pageSize: params.pageSize,
+  };
+}
+
+export const meetingsApi = {
+  list: (params: MeetingQuery = {}) => api<PagedResult<MeetingMinute>>(`/meetings${qs(meetingQueryParams(params))}`),
+  get: (id: number) => api<MeetingMinute>(`/meetings/${id}`),
+  todoBoard: (userId: number) => api<MeetingTodoBoard>(`/meetings/todo-board/${userId}`),
+  create: (payload: SaveMeetingPayload) => api<MeetingMinute>('/meetings', { method: 'POST', body: payload }),
+  update: (id: number, payload: SaveMeetingPayload) => api<MeetingMinute>(`/meetings/${id}`, { method: 'PUT', body: payload }),
+  remove: (id: number) => api<void>(`/meetings/${id}`, { method: 'DELETE' }),
+  addTodo: (meetingId: number, payload: SaveMeetingTodoPayload) =>
+    api<MeetingTodo[]>(`/meetings/${meetingId}/todos`, { method: 'POST', body: payload }),
+  updateTodo: (todoId: number, payload: UpdateMeetingTodoPayload) =>
+    api<MeetingTodo>(`/meetings/todos/${todoId}`, { method: 'PUT', body: payload }),
+  updateTodoStatus: (todoId: number, payload: { status: MeetingTodoStatus; note: string | null }) =>
+    api<MeetingTodo>(`/meetings/todos/${todoId}/status`, { method: 'PATCH', body: payload }),
+  removeTodo: (todoId: number) => api<void>(`/meetings/todos/${todoId}`, { method: 'DELETE' }),
+  exportPath: (params: MeetingQuery, format: 'xlsx' | 'docx', lang: 'zh' | 'en') =>
+    `/meetings/export${qs({ ...meetingQueryParams(params), page: undefined, pageSize: undefined, format, lang })}`,
 };

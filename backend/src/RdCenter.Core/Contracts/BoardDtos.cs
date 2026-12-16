@@ -86,7 +86,9 @@ public sealed record BoardOverviewItem(
     int ActiveTaskCount,
     int BlockedCount,
     IReadOnlyList<BlockedTaskBrief> BlockedTasks,
-    DateTime? GeneratedAt);
+    DateTime? GeneratedAt,
+    long? DirectLeaderId = null,
+    long? IndirectLeaderId = null);
 
 public sealed record BlockedTaskBrief(long TaskId, string Title, string? BlockedReason, decimal? BlockedDurationHours, DateTime? BlockedAt);
 

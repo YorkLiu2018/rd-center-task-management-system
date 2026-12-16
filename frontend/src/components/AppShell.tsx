@@ -10,6 +10,7 @@ import {
   LogOut,
   Mail,
   Settings,
+  StickyNote,
   Sunrise,
   Users,
 } from 'lucide-react';
@@ -28,6 +29,7 @@ interface NavItem {
 
 const MAIN_NAV: NavItem[] = [
   { to: '/board', label: '敏捷看板', icon: LayoutGrid, end: true },
+  { to: '/meetings', label: '会议纪要', icon: StickyNote },
   { to: '/tasks', label: '任务管理', icon: ListTodo },
   { to: '/work-logs', label: '工时日志', icon: Clock3 },
   { to: '/summary', label: '工时汇总', icon: BarChart3 },

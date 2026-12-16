@@ -3,13 +3,17 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import {
   AlertCircle,
   BarChart3,
+  ChevronDown,
+  ChevronUp,
   Edit3,
   Gauge,
   LayoutGrid,
   RotateCcw,
+  SlidersHorizontal,
   Trash2,
   UserPlus,
   UsersRound,
+  X,
 } from 'lucide-react';
 import { getErrorMessage } from '../api/client';
 import { departmentsApi, loadApi, projectsApi } from '../api/endpoints';
@@ -19,11 +23,13 @@ import type {
   LoadLevel,
   LoadSort,
   LoadUserRow,
+  UserOption,
 } from '../api/types';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { LoadGroupMembersModal } from '../components/LoadGroupMembersModal';
 import { Modal } from '../components/Modal';
 import { useToast } from '../components/Toast';
+import { UserPicker } from '../components/UserPicker';
 import {
   Avatar,
   Button,
@@ -41,6 +47,7 @@ import {
   loadRangeLimitDays,
   todayStr,
 } from '../lib/date';
+import { useDebouncedValue } from '../lib/hooks';
 import { formatProjectLabel } from '../lib/project';
 import { roleLabel } from '../lib/taskFlow';
 import { useI18n } from '../preferences/PreferencesContext';
@@ -91,6 +98,11 @@ export function LoadPage() {
   const [sectionId, setSectionId] = useState<number | ''>('');
   const [projectId, setProjectId] = useState<number | ''>('');
   const [sort, setSort] = useState<LoadSort>('load');
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [keyword, setKeyword] = useState('');
+  const keywordDebounced = useDebouncedValue(keyword.trim(), 300);
+  const [directLeader, setDirectLeader] = useState<UserOption | null>(null);
+  const [indirectLeader, setIndirectLeader] = useState<UserOption | null>(null);
 
   const [groupForm, setGroupForm] = useState<{ open: boolean; target: LoadGroupDetail | null }>({
     open: false,
@@ -149,9 +161,12 @@ export function LoadPage() {
       departmentId,
       sectionId,
       projectId,
+      keyword: keywordDebounced || undefined,
       sort,
+      directLeaderId: directLeader?.id ?? ('' as const),
+      indirectLeaderId: indirectLeader?.id ?? ('' as const),
     }),
-    [granularity, from, to, groupId, departmentId, sectionId, projectId, sort],
+    [granularity, from, to, groupId, departmentId, sectionId, projectId, keywordDebounced, sort, directLeader, indirectLeader],
   );
 
   const overviewQuery = useQuery({
@@ -195,11 +210,21 @@ export function LoadPage() {
     setTo(range.to);
   };
 
+  const advancedCount =
+    (keyword.trim() ? 1 : 0) + (directLeader ? 1 : 0) + (indirectLeader ? 1 : 0);
+
+  const clearAdvanced = () => {
+    setKeyword('');
+    setDirectLeader(null);
+    setIndirectLeader(null);
+  };
+
   const resetFilters = () => {
     setGroupId('');
     setDepartmentId('');
     setSectionId('');
     setProjectId('');
+    clearAdvanced();
   };
 
   const handleDepartment = (value: string) => {
@@ -211,7 +236,7 @@ export function LoadPage() {
     const defaults = buildDefaultLoadRange(granularity, today);
     return from !== defaults.from || to !== defaults.to;
   })();
-  const filtersActive = groupId !== '' || departmentId !== '' || sectionId !== '' || projectId !== '';
+  const filtersActive = groupId !== '' || departmentId !== '' || sectionId !== '' || projectId !== '' || advancedCount > 0;
   const maxHours = data
     ? data.users.reduce((max, row) => Math.max(max, row.plannedHours, row.actualHours), 0)
     : 0;
@@ -368,6 +393,17 @@ export function LoadPage() {
               <option key={option.value} value={option.value}>{option.label}</option>
             ))}
           </select>
+          <Button
+            variant={advancedOpen ? 'primary' : 'secondary'}
+            size="sm"
+            icon={<SlidersHorizontal size={14} />}
+            onClick={() => setAdvancedOpen((open) => !open)}
+            aria-expanded={advancedOpen}
+          >
+            {t('高级查询')}
+            {advancedCount > 0 && <span className="advanced-count">{advancedCount}</span>}
+            {advancedOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+          </Button>
           {filtersActive && (
             <Button variant="ghost" size="sm" onClick={resetFilters}>
               {t('清空筛选')}
@@ -377,6 +413,58 @@ export function LoadPage() {
             {t('计划工时口径与敏捷看板一致；实际工时来自工时日志')}
           </span>
         </div>
+
+        {advancedOpen && (
+          <div className="advanced-panel load-advanced-panel" aria-label={t('负荷管理高级查询条件')}>
+            <div className="advanced-panel-head">
+              <p className="advanced-panel-title">
+                <SlidersHorizontal size={14} aria-hidden="true" />
+                {t('高级查询与模糊匹配')}
+              </p>
+              <Button variant="ghost" size="sm" onClick={clearAdvanced}>
+                {t('重置高级条件')}
+              </Button>
+            </div>
+            <div className="advanced-grid">
+              <label className="field">
+                <span className="field-label">{t('成员姓名 / 账号 / 部门 / 科室（模糊）')}</span>
+                <input
+                  className="input"
+                  value={keyword}
+                  onChange={(event) => setKeyword(event.target.value)}
+                  placeholder={t('例如：陈思远、软件一科')}
+                />
+              </label>
+              <div className="field">
+                <span className="field-label">{t('直接领导（N+1）')}</span>
+                <UserPicker
+                  value={directLeader}
+                  onChange={setDirectLeader}
+                  placeholder={t('输入姓名/账号搜索直接领导')}
+                  ariaLabel={t('按直接领导筛选成员')}
+                  allowClear
+                />
+              </div>
+              <div className="field">
+                <span className="field-label">{t('间接领导（N+2）')}</span>
+                <UserPicker
+                  value={indirectLeader}
+                  onChange={setIndirectLeader}
+                  placeholder={t('输入姓名/账号搜索间接领导')}
+                  ariaLabel={t('按间接领导筛选成员')}
+                  allowClear
+                />
+              </div>
+            </div>
+            {advancedCount > 0 && (
+              <div className="advanced-panel-foot">
+                <Button variant="ghost" size="sm" icon={<X size={13} />} onClick={clearAdvanced}>
+                  {t('清空高级条件')}
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
 
         {selectedGroup && (
           <div className="load-group-bar">

@@ -173,6 +173,231 @@ namespace RdCenter.Core.Data.Migrations
                     b.ToTable("load_group_members", (string)null);
                 });
 
+            modelBuilder.Entity("RdCenter.Core.Domain.MeetingMinute", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Attendees")
+                        .HasMaxLength(1000)
+                        .HasColumnType("varchar(1000)")
+                        .HasColumnName("attendees");
+
+                    b.Property<string>("Content")
+                        .HasMaxLength(8000)
+                        .HasColumnType("varchar(8000)")
+                        .HasColumnName("content");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("created_at");
+
+                    b.Property<long>("CreatedById")
+                        .HasColumnType("bigint")
+                        .HasColumnName("created_by_id");
+
+                    b.Property<string>("Decisions")
+                        .HasMaxLength(4000)
+                        .HasColumnType("varchar(4000)")
+                        .HasColumnName("decisions");
+
+                    b.Property<long>("DepartmentId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("department_id");
+
+                    b.Property<string>("Location")
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)")
+                        .HasColumnName("location");
+
+                    b.Property<DateOnly>("MeetingDate")
+                        .HasColumnType("date")
+                        .HasColumnName("meeting_date");
+
+                    b.Property<string>("MeetingType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)")
+                        .HasColumnName("meeting_type");
+
+                    b.Property<long?>("ProjectId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("project_id");
+
+                    b.Property<long?>("SectionId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("section_id");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)")
+                        .HasColumnName("title");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedById")
+                        .HasDatabaseName("ix_meeting_minutes_created_by_id");
+
+                    b.HasIndex("DepartmentId")
+                        .HasDatabaseName("ix_meeting_minutes_department_id");
+
+                    b.HasIndex("ProjectId")
+                        .HasDatabaseName("ix_meeting_minutes_project_id");
+
+                    b.HasIndex("SectionId")
+                        .HasDatabaseName("ix_meeting_minutes_section_id");
+
+                    b.HasIndex("MeetingDate", "MeetingType")
+                        .HasDatabaseName("ix_meeting_minutes_meeting_date_type");
+
+                    b.ToTable("meeting_minutes", (string)null);
+                });
+
+            modelBuilder.Entity("RdCenter.Core.Domain.MeetingTodo", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("AssigneeId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("assignee_id");
+
+                    b.Property<DateTime?>("ClosedAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("closed_at");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("created_at");
+
+                    b.Property<long>("DepartmentId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("department_id");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(2000)
+                        .HasColumnType("varchar(2000)")
+                        .HasColumnName("description");
+
+                    b.Property<DateOnly?>("DueDate")
+                        .HasColumnType("date")
+                        .HasColumnName("due_date");
+
+                    b.Property<long>("MeetingId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("meeting_id");
+
+                    b.Property<string>("ProgressNote")
+                        .HasMaxLength(1000)
+                        .HasColumnType("varchar(1000)")
+                        .HasColumnName("progress_note");
+
+                    b.Property<long?>("SectionId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("section_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)")
+                        .HasColumnName("title");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DepartmentId")
+                        .HasDatabaseName("ix_meeting_todos_department_id");
+
+                    b.HasIndex("DueDate")
+                        .HasDatabaseName("ix_meeting_todos_due_date");
+
+                    b.HasIndex("MeetingId")
+                        .HasDatabaseName("ix_meeting_todos_meeting_id");
+
+                    b.HasIndex("SectionId");
+
+                    b.HasIndex("AssigneeId", "Status")
+                        .HasDatabaseName("ix_meeting_todos_assignee_id_status");
+
+                    b.ToTable("meeting_todos", (string)null);
+                });
+
+            modelBuilder.Entity("RdCenter.Core.Domain.MeetingTodoLog", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("created_at");
+
+                    b.Property<long>("CreatedById")
+                        .HasColumnType("bigint")
+                        .HasColumnName("created_by_id");
+
+                    b.Property<long>("DepartmentId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("department_id");
+
+                    b.Property<string>("FromStatus")
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)")
+                        .HasColumnName("from_status");
+
+                    b.Property<long>("MeetingTodoId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("meeting_todo_id");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(1000)
+                        .HasColumnType("varchar(1000)")
+                        .HasColumnName("note");
+
+                    b.Property<string>("ToStatus")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)")
+                        .HasColumnName("to_status");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedById");
+
+                    b.HasIndex("DepartmentId")
+                        .HasDatabaseName("ix_meeting_todo_logs_department_id");
+
+                    b.HasIndex("MeetingTodoId", "CreatedAt")
+                        .HasDatabaseName("ix_meeting_todo_logs_todo_id_created_at");
+
+                    b.ToTable("meeting_todo_logs", (string)null);
+                });
+
             modelBuilder.Entity("RdCenter.Core.Domain.Project", b =>
                 {
                     b.Property<long>("Id")
@@ -485,6 +710,14 @@ namespace RdCenter.Core.Data.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("department_id");
 
+                    b.Property<long?>("DirectLeaderId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("direct_leader_id");
+
+                    b.Property<long?>("IndirectLeaderId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("indirect_leader_id");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -518,6 +751,12 @@ namespace RdCenter.Core.Data.Migrations
                         .HasColumnName("username");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("DirectLeaderId")
+                        .HasDatabaseName("ix_users_direct_leader_id");
+
+                    b.HasIndex("IndirectLeaderId")
+                        .HasDatabaseName("ix_users_indirect_leader_id");
 
                     b.HasIndex("SectionId")
                         .HasDatabaseName("ix_users_section_id");
@@ -654,6 +893,92 @@ namespace RdCenter.Core.Data.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("RdCenter.Core.Domain.MeetingMinute", b =>
+                {
+                    b.HasOne("RdCenter.Core.Domain.User", "CreatedBy")
+                        .WithMany()
+                        .HasForeignKey("CreatedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("RdCenter.Core.Domain.Department", "Department")
+                        .WithMany()
+                        .HasForeignKey("DepartmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("RdCenter.Core.Domain.Project", "Project")
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("RdCenter.Core.Domain.Section", "Section")
+                        .WithMany()
+                        .HasForeignKey("SectionId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("CreatedBy");
+
+                    b.Navigation("Department");
+
+                    b.Navigation("Project");
+
+                    b.Navigation("Section");
+                });
+
+            modelBuilder.Entity("RdCenter.Core.Domain.MeetingTodo", b =>
+                {
+                    b.HasOne("RdCenter.Core.Domain.User", "Assignee")
+                        .WithMany()
+                        .HasForeignKey("AssigneeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("RdCenter.Core.Domain.Department", "Department")
+                        .WithMany()
+                        .HasForeignKey("DepartmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("RdCenter.Core.Domain.MeetingMinute", "Meeting")
+                        .WithMany("Todos")
+                        .HasForeignKey("MeetingId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("RdCenter.Core.Domain.Section", "Section")
+                        .WithMany()
+                        .HasForeignKey("SectionId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Assignee");
+
+                    b.Navigation("Department");
+
+                    b.Navigation("Meeting");
+
+                    b.Navigation("Section");
+                });
+
+            modelBuilder.Entity("RdCenter.Core.Domain.MeetingTodoLog", b =>
+                {
+                    b.HasOne("RdCenter.Core.Domain.User", "CreatedBy")
+                        .WithMany()
+                        .HasForeignKey("CreatedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("RdCenter.Core.Domain.MeetingTodo", "Todo")
+                        .WithMany("Logs")
+                        .HasForeignKey("MeetingTodoId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("CreatedBy");
+
+                    b.Navigation("Todo");
+                });
+
             modelBuilder.Entity("RdCenter.Core.Domain.Section", b =>
                 {
                     b.HasOne("RdCenter.Core.Domain.Department", "Department")
@@ -751,12 +1076,26 @@ namespace RdCenter.Core.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("RdCenter.Core.Domain.User", "DirectLeader")
+                        .WithMany("DirectReports")
+                        .HasForeignKey("DirectLeaderId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("RdCenter.Core.Domain.User", "IndirectLeader")
+                        .WithMany("IndirectReports")
+                        .HasForeignKey("IndirectLeaderId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("RdCenter.Core.Domain.Section", "Section")
                         .WithMany()
                         .HasForeignKey("SectionId")
                         .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("Department");
+
+                    b.Navigation("DirectLeader");
+
+                    b.Navigation("IndirectLeader");
 
                     b.Navigation("Section");
                 });
@@ -805,9 +1144,26 @@ namespace RdCenter.Core.Data.Migrations
                     b.Navigation("Members");
                 });
 
+            modelBuilder.Entity("RdCenter.Core.Domain.MeetingMinute", b =>
+                {
+                    b.Navigation("Todos");
+                });
+
+            modelBuilder.Entity("RdCenter.Core.Domain.MeetingTodo", b =>
+                {
+                    b.Navigation("Logs");
+                });
+
             modelBuilder.Entity("RdCenter.Core.Domain.TaskItem", b =>
                 {
                     b.Navigation("Children");
+                });
+
+            modelBuilder.Entity("RdCenter.Core.Domain.User", b =>
+                {
+                    b.Navigation("DirectReports");
+
+                    b.Navigation("IndirectReports");
                 });
 #pragma warning restore 612, 618
         }

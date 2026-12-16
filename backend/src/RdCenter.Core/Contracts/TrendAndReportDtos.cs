@@ -32,7 +32,9 @@ public sealed record ReportQuery(
     long? SectionId,
     long? UserId,
     string? Role,
-    long? ProjectId = null);
+    long? ProjectId = null,
+    string? AssigneeKeyword = null,
+    string? DepartmentKeyword = null);
 
 public sealed record ReportBucket(
     string Key,

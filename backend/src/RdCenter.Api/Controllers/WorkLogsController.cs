@@ -25,9 +25,14 @@ public sealed class WorkLogsController : ControllerBase
         [FromQuery] long? projectId = null,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20,
+        [FromQuery] string? userKeyword = null,
+        [FromQuery] string? departmentKeyword = null,
+        [FromQuery] decimal? hoursMin = null,
+        [FromQuery] decimal? hoursMax = null,
         CancellationToken ct = default) =>
         Ok(await _workLogs.ListAsync(
-            new WorkLogQueryParams(userId, taskId, from, to, departmentId, sectionId, keyword, projectId, page, pageSize), ct));
+            new WorkLogQueryParams(userId, taskId, from, to, departmentId, sectionId, keyword, projectId, page, pageSize,
+                userKeyword, departmentKeyword, hoursMin, hoursMax), ct));
 
     [HttpPost]
     public async Task<ActionResult<WorkLogDto>> Create([FromBody] CreateWorkLogRequest request, CancellationToken ct)

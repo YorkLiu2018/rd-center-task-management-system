@@ -228,7 +228,7 @@ public sealed class LoadService
     public async Task<LoadOverviewResponse> GetOverviewAsync(
         string? granularity, DateOnly? from, DateOnly? to, long? groupId,
         long? departmentId, long? sectionId, long? projectId, string? keyword, string? sort,
-        CancellationToken ct)
+        CancellationToken ct, long? directLeaderId = null, long? indirectLeaderId = null)
     {
         var g = (granularity ?? "day").Trim().ToLowerInvariant();
         if (g is not ("day" or "month" or "quarter" or "year" or "custom"))
@@ -288,6 +288,8 @@ public sealed class LoadService
         }
         if (departmentId.HasValue) usersQuery = usersQuery.Where(u => u.DepartmentId == departmentId.Value);
         if (sectionId.HasValue) usersQuery = usersQuery.Where(u => u.SectionId == sectionId.Value);
+        if (directLeaderId.HasValue) usersQuery = usersQuery.Where(u => u.DirectLeaderId == directLeaderId.Value);
+        if (indirectLeaderId.HasValue) usersQuery = usersQuery.Where(u => u.IndirectLeaderId == indirectLeaderId.Value);
         if (projectId.HasValue)
         {
             var pid = projectId.Value;

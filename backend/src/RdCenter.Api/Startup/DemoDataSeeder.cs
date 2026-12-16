@@ -94,6 +94,27 @@ public static class DemoDataSeeder
         db.Users.AddRange(admin, manager, alice, bob, carol, david, erin, frank, testManager, grace, heidi, designManager, ivan, hwManager, hwDev);
         await db.SaveChangesAsync(ct);
 
+        // N+1 直接领导 / N+2 间接领导：部门经理直属管理员，部门成员直属部门经理、间接领导为管理员
+        manager.DirectLeaderId = admin.Id;
+        foreach (var member in new[] { alice, bob, carol, david, erin, frank })
+        {
+            member.DirectLeaderId = manager.Id;
+            member.IndirectLeaderId = admin.Id;
+        }
+        testManager.DirectLeaderId = admin.Id;
+        foreach (var member in new[] { grace, heidi })
+        {
+            member.DirectLeaderId = testManager.Id;
+            member.IndirectLeaderId = admin.Id;
+        }
+        designManager.DirectLeaderId = admin.Id;
+        ivan.DirectLeaderId = designManager.Id;
+        ivan.IndirectLeaderId = admin.Id;
+        hwManager.DirectLeaderId = admin.Id;
+        hwDev.DirectLeaderId = hwManager.Id;
+        hwDev.IndirectLeaderId = admin.Id;
+        await db.SaveChangesAsync(ct);
+
         var projects = new[]
         {
             new Project { CustomerName = "北辰汽车", ProjectCode = "BC-EPS", ProjectNumber = "PRJ-2026-001", SortOrder = 10, Active = true, CreatedAt = now },
@@ -360,6 +381,135 @@ public static class DemoDataSeeder
         db.WorkLogs.AddRange(workLogs);
         await db.SaveChangesAsync(ct); // work_logs 触发器自动回写 tasks.actual_hours
 
+        // 演示会议纪要及待办（覆盖部门 / 科室 / 项目组会议，待办进度挂在成员及其直接 / 间接领导看板）
+        var meeting1 = new MeetingMinute
+        {
+            Title = "软件开发部周例会",
+            MeetingType = MeetingTypes.Department,
+            DepartmentId = dev.Id,
+            SectionId = soft1.Id,
+            MeetingDate = today.AddDays(-1),
+            Location = "3F 大会议室",
+            Attendees = "林知远、周明哲、陈思远、赵一鸣、孙若溪",
+            Content = "同步本周研发进展：敏捷看板个人视图与任务管理联调完成；会议纪要与待办看板进入试运行。",
+            Decisions = "本周重点保障系统报表导出与会议待办闭环；待办统一在敏捷看板独立看板跟踪至关闭。",
+            CreatedById = admin.Id,
+            CreatedAt = now.AddDays(-1),
+            UpdatedAt = now.AddDays(-1),
+        };
+        MeetingTodo Todo(MeetingMinute meeting, string title, string? description, User assignee, int? dueInDays, string status, string? progress, DateTime createdAt)
+        {
+            var todo = new MeetingTodo
+            {
+                Meeting = meeting,
+                DepartmentId = meeting.DepartmentId,
+                SectionId = meeting.SectionId,
+                Title = title,
+                Description = description,
+                AssigneeId = assignee.Id,
+                DueDate = dueInDays.HasValue ? today.AddDays(dueInDays.Value) : null,
+                Status = status,
+                ProgressNote = progress,
+                CreatedAt = createdAt,
+                UpdatedAt = createdAt,
+            };
+            todo.Logs.Add(new MeetingTodoLog
+            {
+                DepartmentId = meeting.DepartmentId,
+                FromStatus = null,
+                ToStatus = MeetingTodoStatuses.Open,
+                Note = "会议纪要创建待办",
+                CreatedById = meeting.CreatedById,
+                CreatedAt = createdAt,
+            });
+            if (status != MeetingTodoStatuses.Open)
+            {
+                todo.Logs.Add(new MeetingTodoLog
+                {
+                    DepartmentId = meeting.DepartmentId,
+                    FromStatus = MeetingTodoStatuses.Open,
+                    ToStatus = status,
+                    Note = progress,
+                    CreatedById = assignee.Id,
+                    CreatedAt = createdAt.AddHours(2),
+                });
+            }
+            if (status == MeetingTodoStatuses.Closed)
+            {
+                todo.ClosedAt = createdAt.AddHours(3);
+                todo.UpdatedAt = createdAt.AddHours(3);
+            }
+            meeting.Todos.Add(todo);
+            return todo;
+        }
+        Todo(meeting1, "整理迭代验收演示脚本", "覆盖登录、敏捷看板、任务管理、会议纪要与系统报表", alice, 2, MeetingTodoStatuses.InProgress,
+            "已梳理主流程用例，补充系统报表导出验证", now.AddHours(-20));
+        Todo(meeting1, "补充 API 集成测试用例", "补齐会议待办与批量修改接口的集成测试", bob, 1, MeetingTodoStatuses.Open, null, now.AddDays(-1));
+        Todo(meeting1, "确认下周迭代排期", null, manager, 3, MeetingTodoStatuses.Open, null, now.AddDays(-1));
+
+        var meeting2 = new MeetingMinute
+        {
+            Title = "BC-EPS 项目组短会",
+            MeetingType = MeetingTypes.Project,
+            DepartmentId = dev.Id,
+            SectionId = soft2.Id,
+            ProjectId = projects[0].Id,
+            MeetingDate = today.AddDays(-2),
+            Location = "项目作战室",
+            Attendees = "周明哲、陈思远、孙若溪、吴嘉树",
+            Content = "过 BC-EPS 项目接口联调与验收准备进展，识别阻塞事项。",
+            Decisions = "接口联调清单按模块拆分到人；验收问题需在周五前闭环。",
+            CreatedById = manager.Id,
+            CreatedAt = now.AddDays(-2),
+            UpdatedAt = now.AddDays(-2),
+        };
+        Todo(meeting2, "更新 BC-EPS 接口联调清单", "按模块补齐联调状态与责任人", carol, 2, MeetingTodoStatuses.InProgress,
+            "已更新软件模块清单，等待硬件侧确认", now.AddHours(-18));
+        Todo(meeting2, "更新 BC-EPS 接口联调清单", null, david, 2, MeetingTodoStatuses.Open, null, now.AddDays(-2));
+        Todo(meeting2, "完成看板拖动回归记录", "补充个人看板拖拽回归结果", alice, -1, MeetingTodoStatuses.Open, null, now.AddDays(-2));
+
+        var meeting3 = new MeetingMinute
+        {
+            Title = "电子硬件项目组评审会",
+            MeetingType = MeetingTypes.Project,
+            DepartmentId = hardwareDept.Id,
+            SectionId = hw1.Id,
+            ProjectId = projects[3].Id,
+            MeetingDate = today.AddDays(-3),
+            Location = "硬件实验室",
+            Attendees = "梁志远、邓凯文",
+            Content = "评审样机电源模块与原理图修改意见，确认替代料与测试设备需求。",
+            Decisions = "替代料交期由采购确认；本周内输出电源模块测试报告。",
+            CreatedById = hwManager.Id,
+            CreatedAt = now.AddDays(-3),
+            UpdatedAt = now.AddDays(-3),
+        };
+        Todo(meeting3, "确认 MOS 管替代料交期", null, hwDev, 1, MeetingTodoStatuses.InProgress,
+            "已向供应商询价，等待交期回复", now.AddHours(-15));
+        Todo(meeting3, "整理电源模块测试报告", null, hwDev, 5, MeetingTodoStatuses.Open, null, now.AddDays(-3));
+        Todo(meeting3, "确认示波器采购规格", "高带宽示波器规格与数量", hwManager, 2, MeetingTodoStatuses.Closed,
+            "规格已确认并提交采购单，待办关闭", now.AddDays(-3));
+
+        var meeting4 = new MeetingMinute
+        {
+            Title = "设计评审复盘",
+            MeetingType = MeetingTypes.Section,
+            DepartmentId = design.Id,
+            SectionId = design1.Id,
+            MeetingDate = today.AddDays(-4),
+            Location = "设计工作室",
+            Attendees = "苏晚晴、顾星野",
+            Content = "复盘首轮设计评审意见，梳理交互细节待办。",
+            Decisions = "设计评审意见统一归档，交互细节在下次评审前关闭。",
+            CreatedById = designManager.Id,
+            CreatedAt = now.AddDays(-4),
+            UpdatedAt = now.AddDays(-4),
+        };
+        Todo(meeting4, "整理设计评审意见归档", null, ivan, 3, MeetingTodoStatuses.Open, null, now.AddDays(-4));
+
+        db.MeetingMinutes.AddRange(meeting1, meeting2, meeting3, meeting4);
+        await db.SaveChangesAsync(ct);
+
         if (!await db.SystemSettings.AnyAsync(ct))
         {
             db.SystemSettings.AddRange(
@@ -372,7 +522,7 @@ public static class DemoDataSeeder
         var board = services.GetRequiredService<BoardService>();
         await board.RefreshAllActiveAsync(ct);
 
-        logger.LogInformation("演示数据初始化完成：{Departments} 个部门，{Sections} 个科室，{Projects} 个项目，{Users} 名成员，{Tasks} 个任务，{Logs} 条工时。",
-            departments.Count, sections.Length, projects.Length, 15, allTasks.Count, workLogs.Count);
+        logger.LogInformation("演示数据初始化完成：{Departments} 个部门，{Sections} 个科室，{Projects} 个项目，{Users} 名成员，{Tasks} 个任务，{Logs} 条工时，{Meetings} 条会议纪要。",
+            departments.Count, sections.Length, projects.Length, 15, allTasks.Count, workLogs.Count, 4);
     }
 }

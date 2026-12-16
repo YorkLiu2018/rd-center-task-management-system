@@ -198,7 +198,7 @@ export function TaskFormModal({ open, onClose, task = null, defaultAssigneeId, o
             data-autofocus="true"
             value={title}
             onChange={(event) => setTitle(event.target.value)}
-            placeholder={t('例如：晨会看板个人视图联调')}
+            placeholder={t('例如：敏捷看板个人视图联调')}
             maxLength={200}
           />
         </Field>

@@ -11,6 +11,7 @@ import { useAuth } from '../auth/AuthContext';
 import { BlockedReasonModal } from '../components/BlockedReasonModal';
 import { BoardKanban, TaskCardView } from '../components/BoardKanban';
 import { BoardRoster } from '../components/BoardRoster';
+import { MeetingTodoBoard } from '../components/MeetingTodoBoard';
 import { PersonTrendPanel } from '../components/PersonTrendPanel';
 import { TaskDetailModal } from '../components/TaskDetailModal';
 import { TaskFormModal } from '../components/TaskFormModal';
@@ -231,6 +232,7 @@ export function BoardPage() {
           <BoardRoster
             users={users}
             selectedUserId={selectedId}
+            currentUserId={user?.id}
             onSelect={(userId) => setSearchParams({ user: String(userId) })}
           />
 
@@ -304,6 +306,8 @@ export function BoardPage() {
                     ) : null}
                   </DragOverlay>
                 </DndContext>
+
+                <MeetingTodoBoard userId={selectedId} />
 
                 <PersonTrendPanel userId={selectedId} />
               </>

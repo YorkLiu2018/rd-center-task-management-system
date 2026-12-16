@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Search, ShieldAlert } from 'lucide-react';
+import { ChevronDown, ChevronUp, Search, ShieldAlert, SlidersHorizontal } from 'lucide-react';
 import type { BoardOverviewItem } from '../api/types';
 import { useI18n } from '../preferences/PreferencesContext';
 import { formatHours } from '../lib/date';
@@ -9,26 +9,43 @@ import { Avatar } from './ui';
 interface BoardRosterProps {
   users: BoardOverviewItem[];
   selectedUserId?: number;
+  currentUserId?: number;
   onSelect: (userId: number) => void;
 }
 
-export function BoardRoster({ users, selectedUserId, onSelect }: BoardRosterProps) {
+export function BoardRoster({ users, selectedUserId, currentUserId, onSelect }: BoardRosterProps) {
   const { t } = useI18n();
   const [query, setQuery] = useState('');
   const [department, setDepartment] = useState('all');
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [section, setSection] = useState('all');
+  const [role, setRole] = useState('all');
+  const [onlyBlocked, setOnlyBlocked] = useState(false);
+  const [onlyMyReports, setOnlyMyReports] = useState(false);
 
   const departments = useMemo(() => Array.from(new Set(users.map((item) => item.departmentName))), [users]);
+  const sections = useMemo(
+    () => Array.from(new Set(users.map((item) => item.sectionName).filter((value): value is string => Boolean(value)))),
+    [users],
+  );
+
+  const advancedCount =
+    (section !== 'all' ? 1 : 0) + (role !== 'all' ? 1 : 0) + (onlyBlocked ? 1 : 0) + (onlyMyReports ? 1 : 0);
 
   const filtered = useMemo(() => {
     const term = query.trim().toLowerCase();
     return users.filter(
       (item) =>
         (department === 'all' || item.departmentName === department) &&
+        (section === 'all' || item.sectionName === section) &&
+        (role === 'all' || item.role === role) &&
+        (!onlyBlocked || item.blockedCount > 0) &&
+        (!onlyMyReports || (currentUserId != null && (item.directLeaderId === currentUserId || item.indirectLeaderId === currentUserId))) &&
         (term === '' ||
           item.name.toLowerCase().includes(term) ||
           (item.sectionName ?? '').toLowerCase().includes(term)),
     );
-  }, [users, query, department]);
+  }, [users, query, department, section, role, onlyBlocked, onlyMyReports, currentUserId]);
 
   const groups = useMemo(() => {
     const map = new Map<string, BoardOverviewItem[]>();
@@ -59,6 +76,68 @@ export function BoardRoster({ users, selectedUserId, onSelect }: BoardRosterProp
           aria-label={t('搜索姓名或科室')}
         />
       </label>
+
+      <div className="roster-advanced-bar">
+        <button
+          type="button"
+          className={`btn btn-sm ${advancedOpen || advancedCount > 0 ? 'btn-primary' : 'btn-secondary'}`}
+          onClick={() => setAdvancedOpen((open) => !open)}
+          aria-expanded={advancedOpen}
+        >
+          <SlidersHorizontal size={13} aria-hidden="true" />
+          {t('高级查询')}
+          {advancedCount > 0 && <span className="advanced-count">{advancedCount}</span>}
+          {advancedOpen ? <ChevronUp size={12} aria-hidden="true" /> : <ChevronDown size={12} aria-hidden="true" />}
+        </button>
+        {advancedCount > 0 && (
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={() => {
+              setSection('all');
+              setRole('all');
+              setOnlyBlocked(false);
+              setOnlyMyReports(false);
+            }}
+          >
+            {t('清空高级条件')}
+          </button>
+        )}
+      </div>
+      {advancedOpen && (
+        <div className="roster-advanced-panel" aria-label={t('人员高级查询')}>
+          <select
+            className="select select-sm"
+            value={section}
+            onChange={(event) => setSection(event.target.value)}
+            aria-label={t('按科室筛选人员')}
+          >
+            <option value="all">{t('全部科室')}</option>
+            {sections.map((name) => (
+              <option key={name} value={name}>{name}</option>
+            ))}
+          </select>
+          <select
+            className="select select-sm"
+            value={role}
+            onChange={(event) => setRole(event.target.value)}
+            aria-label={t('按角色筛选人员')}
+          >
+            <option value="all">{t('全部角色')}</option>
+            <option value="admin">{roleLabel('admin')}</option>
+            <option value="manager">{roleLabel('manager')}</option>
+            <option value="member">{roleLabel('member')}</option>
+          </select>
+          <label className="checkbox-inline">
+            <input type="checkbox" checked={onlyBlocked} onChange={(event) => setOnlyBlocked(event.target.checked)} />
+            <span>{t('仅看有阻塞')}</span>
+          </label>
+          <label className="checkbox-inline">
+            <input type="checkbox" checked={onlyMyReports} onChange={(event) => setOnlyMyReports(event.target.checked)} />
+            <span>{t('仅看我的下属')}</span>
+          </label>
+        </div>
+      )}
 
       <div className="dept-chips" role="group" aria-label={t('按部门筛选')}>
         <button

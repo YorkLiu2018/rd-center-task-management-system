@@ -19,6 +19,9 @@ public class AppDbContext : DbContext
     public DbSet<TaskStatusHistory> TaskStatusHistories => Set<TaskStatusHistory>();
     public DbSet<BoardSnapshot> BoardSnapshots => Set<BoardSnapshot>();
     public DbSet<SystemSetting> SystemSettings => Set<SystemSetting>();
+    public DbSet<MeetingMinute> MeetingMinutes => Set<MeetingMinute>();
+    public DbSet<MeetingTodo> MeetingTodos => Set<MeetingTodo>();
+    public DbSet<MeetingTodoLog> MeetingTodoLogs => Set<MeetingTodoLog>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -63,8 +66,12 @@ public class AppDbContext : DbContext
             e.HasIndex(x => x.Username).IsUnique().HasDatabaseName("ux_users_username");
             e.HasIndex(x => new { x.DepartmentId, x.Active }).HasDatabaseName("ix_users_department_id_active");
             e.HasIndex(x => x.SectionId).HasDatabaseName("ix_users_section_id");
+            e.HasIndex(x => x.DirectLeaderId).HasDatabaseName("ix_users_direct_leader_id");
+            e.HasIndex(x => x.IndirectLeaderId).HasDatabaseName("ix_users_indirect_leader_id");
             e.HasOne(x => x.Department).WithMany(d => d.Users).HasForeignKey(x => x.DepartmentId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.Section).WithMany().HasForeignKey(x => x.SectionId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(x => x.DirectLeader).WithMany(u => u.DirectReports).HasForeignKey(x => x.DirectLeaderId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(x => x.IndirectLeader).WithMany(u => u.IndirectReports).HasForeignKey(x => x.IndirectLeaderId).OnDelete(DeleteBehavior.SetNull);
         });
 
         modelBuilder.Entity<TaskItem>(e =>
@@ -159,6 +166,58 @@ public class AppDbContext : DbContext
             e.HasIndex(x => x.UserId).HasDatabaseName("ix_load_group_members_user_id");
             e.HasOne(x => x.LoadGroup).WithMany(g => g.Members).HasForeignKey(x => x.LoadGroupId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<MeetingMinute>(e =>
+        {
+            e.ToTable("meeting_minutes");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Title).HasMaxLength(200).IsRequired();
+            e.Property(x => x.MeetingType).HasMaxLength(20).IsRequired();
+            e.Property(x => x.Location).HasMaxLength(200);
+            e.Property(x => x.Attendees).HasMaxLength(1000);
+            e.Property(x => x.Content).HasMaxLength(8000);
+            e.Property(x => x.Decisions).HasMaxLength(4000);
+            e.HasIndex(x => new { x.MeetingDate, x.MeetingType }).HasDatabaseName("ix_meeting_minutes_meeting_date_type");
+            e.HasIndex(x => x.DepartmentId).HasDatabaseName("ix_meeting_minutes_department_id");
+            e.HasIndex(x => x.SectionId).HasDatabaseName("ix_meeting_minutes_section_id");
+            e.HasIndex(x => x.ProjectId).HasDatabaseName("ix_meeting_minutes_project_id");
+            e.HasIndex(x => x.CreatedById).HasDatabaseName("ix_meeting_minutes_created_by_id");
+            e.HasOne(x => x.Department).WithMany().HasForeignKey(x => x.DepartmentId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Section).WithMany().HasForeignKey(x => x.SectionId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(x => x.Project).WithMany().HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(x => x.CreatedBy).WithMany().HasForeignKey(x => x.CreatedById).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<MeetingTodo>(e =>
+        {
+            e.ToTable("meeting_todos");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Title).HasMaxLength(200).IsRequired();
+            e.Property(x => x.Description).HasMaxLength(2000);
+            e.Property(x => x.Status).HasMaxLength(20).IsRequired();
+            e.Property(x => x.ProgressNote).HasMaxLength(1000);
+            e.HasIndex(x => x.MeetingId).HasDatabaseName("ix_meeting_todos_meeting_id");
+            e.HasIndex(x => new { x.AssigneeId, x.Status }).HasDatabaseName("ix_meeting_todos_assignee_id_status");
+            e.HasIndex(x => x.DueDate).HasDatabaseName("ix_meeting_todos_due_date");
+            e.HasIndex(x => x.DepartmentId).HasDatabaseName("ix_meeting_todos_department_id");
+            e.HasOne(x => x.Meeting).WithMany(m => m.Todos).HasForeignKey(x => x.MeetingId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Assignee).WithMany().HasForeignKey(x => x.AssigneeId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Department).WithMany().HasForeignKey(x => x.DepartmentId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Section).WithMany().HasForeignKey(x => x.SectionId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<MeetingTodoLog>(e =>
+        {
+            e.ToTable("meeting_todo_logs");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.FromStatus).HasMaxLength(20);
+            e.Property(x => x.ToStatus).HasMaxLength(20).IsRequired();
+            e.Property(x => x.Note).HasMaxLength(1000);
+            e.HasIndex(x => new { x.MeetingTodoId, x.CreatedAt }).HasDatabaseName("ix_meeting_todo_logs_todo_id_created_at");
+            e.HasIndex(x => x.DepartmentId).HasDatabaseName("ix_meeting_todo_logs_department_id");
+            e.HasOne(x => x.Todo).WithMany(t => t.Logs).HasForeignKey(x => x.MeetingTodoId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.CreatedBy).WithMany().HasForeignKey(x => x.CreatedById).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<SystemSetting>(e =>

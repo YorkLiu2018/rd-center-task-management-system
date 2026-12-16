@@ -29,10 +29,33 @@ public sealed class UsersController : ControllerBase
         [FromQuery] string? role = null,
         [FromQuery] string? status = "active",
         [FromQuery] long? projectId = null,
+        [FromQuery] long? directLeaderId = null,
+        [FromQuery] long? indirectLeaderId = null,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20,
         CancellationToken ct = default) =>
-        Ok(await _users.SearchAsync(User.GetActor(), keyword, departmentId, sectionId, role, status, projectId, page, pageSize, ct));
+        Ok(await _users.SearchAsync(User.GetActor(), keyword, departmentId, sectionId, role, status, projectId, page, pageSize, ct, directLeaderId, indirectLeaderId));
+
+    /// <summary>返回当前筛选条件下的全部成员 ID，用于成员管理「全选筛选结果 / 反选」后批量修改。</summary>
+    [HttpGet("search-ids")]
+    [Authorize(Roles = Roles.Admin)]
+    public async Task<ActionResult<IReadOnlyList<long>>> SearchIds(
+        [FromQuery] string? keyword = null,
+        [FromQuery] long? departmentId = null,
+        [FromQuery] long? sectionId = null,
+        [FromQuery] string? role = null,
+        [FromQuery] string? status = "all",
+        [FromQuery] long? projectId = null,
+        [FromQuery] long? directLeaderId = null,
+        [FromQuery] long? indirectLeaderId = null,
+        CancellationToken ct = default) =>
+        Ok(await _users.SearchIdsAsync(User.GetActor(), keyword, departmentId, sectionId, role, status, projectId, directLeaderId, indirectLeaderId, ct));
+
+    /// <summary>管理员批量修改成员配置（部门 / 科室、角色、启用状态、N+1 直接领导、N+2 间接领导）。</summary>
+    [HttpPost("batch-update")]
+    [Authorize(Roles = Roles.Admin)]
+    public async Task<ActionResult<BatchUpdateResponse>> BatchUpdate([FromBody] BatchUserUpdateRequest request, CancellationToken ct) =>
+        Ok(await _users.BatchUpdateAsync(request, User.GetActor(), ct));
 
     [HttpPost]
     [Authorize(Roles = Roles.Admin)]

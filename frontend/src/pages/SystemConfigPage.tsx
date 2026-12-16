@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type Dispatch, type FormEvent, type ReactNode, type SetStateAction } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertCircle,
@@ -11,11 +11,14 @@ import {
   Mail,
   Plus,
   Save,
+  Search,
   ShieldCheck,
+  UsersRound,
+  X,
 } from 'lucide-react';
 import { getErrorMessage } from '../api/client';
 import { configApi } from '../api/endpoints';
-import type { DepartmentAdmin, ProjectAdmin, SectionAdmin } from '../api/types';
+import type { BatchConfigChanges, DepartmentAdmin, ProjectAdmin, SectionAdmin } from '../api/types';
 import { Modal } from '../components/Modal';
 import { useToast } from '../components/Toast';
 import { Button, EmptyState, ErrorPane, Field, LoadingPane, PageHeader } from '../components/ui';
@@ -47,6 +50,16 @@ export function SystemConfigPage() {
   const [sectionForm, setSectionForm] = useState<SectionFormState>({ open: false, target: null });
   const [projectForm, setProjectForm] = useState<ProjectFormState>({ open: false, target: null });
 
+  const [deptSearch, setDeptSearch] = useState('');
+  const [sectionSearch, setSectionSearch] = useState('');
+  const [projectSearch, setProjectSearch] = useState('');
+  const [selectedDepts, setSelectedDepts] = useState<number[]>([]);
+  const [selectedSections, setSelectedSections] = useState<number[]>([]);
+  const [selectedProjects, setSelectedProjects] = useState<number[]>([]);
+  const [deptSort, setDeptSort] = useState('');
+  const [sectionSort, setSectionSort] = useState('');
+  const [projectSort, setProjectSort] = useState('');
+
   const departmentsQuery = useQuery({
     queryKey: ['config', 'departments'],
     queryFn: () => configApi.departments(),
@@ -67,6 +80,79 @@ export function SystemConfigPage() {
   const departments = departmentsQuery.data ?? [];
   const sections = sectionsQuery.data ?? [];
   const projects = projectsQuery.data ?? [];
+
+  const filteredDepartments = useMemo(() => {
+    const term = deptSearch.trim().toLowerCase();
+    return term ? departments.filter((d) => d.name.toLowerCase().includes(term)) : departments;
+  }, [departments, deptSearch]);
+  const filteredSections = useMemo(() => {
+    const term = sectionSearch.trim().toLowerCase();
+    return term
+      ? sections.filter((s) => s.name.toLowerCase().includes(term) || s.departmentName.toLowerCase().includes(term))
+      : sections;
+  }, [sections, sectionSearch]);
+  const filteredProjects = useMemo(() => {
+    const term = projectSearch.trim().toLowerCase();
+    return term
+      ? projects.filter(
+          (p) =>
+            p.customerName.toLowerCase().includes(term) ||
+            p.projectCode.toLowerCase().includes(term) ||
+            p.projectNumber.toLowerCase().includes(term),
+        )
+      : projects;
+  }, [projects, projectSearch]);
+
+  useEffect(() => {
+    setSelectedDepts([]);
+  }, [deptSearch]);
+  useEffect(() => {
+    setSelectedSections([]);
+  }, [sectionSearch, sectionDeptFilter]);
+  useEffect(() => {
+    setSelectedProjects([]);
+  }, [projectSearch]);
+
+  type BatchKind = 'dept' | 'section' | 'project';
+  const batchMutation = useMutation({
+    mutationFn: async (vars: { kind: BatchKind; ids: number[]; changes: BatchConfigChanges }) => {
+      if (vars.kind === 'dept') return configApi.batchDepartments(vars.ids, vars.changes);
+      if (vars.kind === 'section') return configApi.batchSections(vars.ids, vars.changes);
+      return configApi.batchProjects(vars.ids, vars.changes);
+    },
+    onSuccess: (result, vars) => {
+      toast.success(t('已批量修改 {count} 项配置', { count: result.affected }));
+      if (vars.kind === 'dept') setSelectedDepts([]);
+      if (vars.kind === 'section') setSelectedSections([]);
+      if (vars.kind === 'project') setSelectedProjects([]);
+      refreshOrg();
+    },
+    onError: (error) => toast.error(getErrorMessage(error)),
+  });
+
+  const toggleId = (id: number, setter: Dispatch<SetStateAction<number[]>>) =>
+    setter((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]));
+  const selectAllIds = (ids: number[], setter: Dispatch<SetStateAction<number[]>>) =>
+    setter((current) => (ids.length > 0 && ids.every((id) => current.includes(id)) ? current.filter((id) => !ids.includes(id)) : Array.from(new Set([...current, ...ids]))));
+  const invertIds = (ids: number[], current: number[], setter: Dispatch<SetStateAction<number[]>>) =>
+    setter(ids.filter((id) => !current.includes(id)));
+  const parseSort = (value: string): number | null => {
+    const parsed = Number(value);
+    if (value.trim() === '' || !Number.isInteger(parsed) || parsed < 0 || parsed > 9999) return null;
+    return parsed;
+  };
+  const runBatch = (kind: BatchKind, ids: number[], changes: BatchConfigChanges) => {
+    if (ids.length === 0) return;
+    batchMutation.mutate({ kind, ids, changes });
+  };
+  const runSortBatch = (kind: BatchKind, ids: number[], value: string, onInvalid: () => void) => {
+    const parsed = parseSort(value);
+    if (parsed === null) {
+      onInvalid();
+      return;
+    }
+    runBatch(kind, ids, { setSortOrder: true, sortOrder: parsed });
+  };
 
   const refreshOrg = () => {
     queryClient.invalidateQueries({ queryKey: ['config', 'departments'] });
@@ -126,17 +212,41 @@ export function SystemConfigPage() {
               {t('新增部门')}
             </Button>
           </header>
+          <ConfigBatchBar
+            search={deptSearch}
+            onSearch={setDeptSearch}
+            placeholder={t('搜索部门名称')}
+            selectedCount={selectedDepts.length}
+            totalCount={filteredDepartments.length}
+            onSelectAll={() => selectAllIds(filteredDepartments.map((d) => d.id), setSelectedDepts)}
+            onInvert={() => invertIds(filteredDepartments.map((d) => d.id), selectedDepts, setSelectedDepts)}
+            onClear={() => setSelectedDepts([])}
+            onEnable={() => runBatch('dept', selectedDepts, { setActive: true, active: true })}
+            onDisable={() => runBatch('dept', selectedDepts, { setActive: true, active: false })}
+            sortValue={deptSort}
+            onSortChange={setDeptSort}
+            onSort={() => runSortBatch('dept', selectedDepts, deptSort, () => toast.error(t('排序需为 0-9999 的整数。')))}
+            pending={batchMutation.isPending}
+          />
           {departmentsQuery.isLoading ? (
             <LoadingPane label={t('正在加载部门…')} />
           ) : departmentsQuery.isError ? (
             <ErrorPane message={getErrorMessage(departmentsQuery.error)} onRetry={() => void departmentsQuery.refetch()} />
-          ) : departments.length === 0 ? (
-            <EmptyState title={t('还没有部门')} description={t('新增第一个部门后即可继续配置科室。')} />
+          ) : filteredDepartments.length === 0 ? (
+            <EmptyState title={t('没有符合条件的部门')} description={t('换一个关键词试试。')} />
           ) : (
             <div className="table-scroll">
               <table className="data-table config-table">
                 <thead>
                   <tr>
+                    <th className="checkbox-cell">
+                      <input
+                        type="checkbox"
+                        checked={filteredDepartments.length > 0 && filteredDepartments.every((d) => selectedDepts.includes(d.id))}
+                        onChange={() => selectAllIds(filteredDepartments.map((d) => d.id), setSelectedDepts)}
+                        aria-label={t('全选部门')}
+                      />
+                    </th>
                     <th>{t('部门名称')}</th>
                     <th className="num">{t('排序')}</th>
                     <th className="num">{t('科室数')}</th>
@@ -146,8 +256,16 @@ export function SystemConfigPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {departments.map((dept) => (
-                    <tr key={dept.id} className={dept.active ? '' : 'row-inactive'}>
+                  {filteredDepartments.map((dept) => (
+                    <tr key={dept.id} className={`${dept.active ? '' : 'row-inactive'} ${selectedDepts.includes(dept.id) ? 'row-selected' : ''}`}>
+                      <td className="checkbox-cell">
+                        <input
+                          type="checkbox"
+                          checked={selectedDepts.includes(dept.id)}
+                          onChange={() => toggleId(dept.id, setSelectedDepts)}
+                          aria-label={t('选择部门 {name}', { name: dept.name })}
+                        />
+                      </td>
                       <td>
                         <span className="config-name">{dept.name}</span>
                       </td>
@@ -217,17 +335,41 @@ export function SystemConfigPage() {
               </Button>
             </div>
           </header>
+          <ConfigBatchBar
+            search={sectionSearch}
+            onSearch={setSectionSearch}
+            placeholder={t('搜索科室名称或所属部门')}
+            selectedCount={selectedSections.length}
+            totalCount={filteredSections.length}
+            onSelectAll={() => selectAllIds(filteredSections.map((s) => s.id), setSelectedSections)}
+            onInvert={() => invertIds(filteredSections.map((s) => s.id), selectedSections, setSelectedSections)}
+            onClear={() => setSelectedSections([])}
+            onEnable={() => runBatch('section', selectedSections, { setActive: true, active: true })}
+            onDisable={() => runBatch('section', selectedSections, { setActive: true, active: false })}
+            sortValue={sectionSort}
+            onSortChange={setSectionSort}
+            onSort={() => runSortBatch('section', selectedSections, sectionSort, () => toast.error(t('排序需为 0-9999 的整数。')))}
+            pending={batchMutation.isPending}
+          />
           {sectionsQuery.isLoading ? (
             <LoadingPane label={t('正在加载科室…')} />
           ) : sectionsQuery.isError ? (
             <ErrorPane message={getErrorMessage(sectionsQuery.error)} onRetry={() => void sectionsQuery.refetch()} />
-          ) : sections.length === 0 ? (
-            <EmptyState title={t('还没有科室')} description={t('新增第一个科室，并为其选择所属部门。')} />
+          ) : filteredSections.length === 0 ? (
+            <EmptyState title={t('没有符合条件的科室')} description={t('换一个关键词或部门试试。')} />
           ) : (
             <div className="table-scroll">
               <table className="data-table config-table">
                 <thead>
                   <tr>
+                    <th className="checkbox-cell">
+                      <input
+                        type="checkbox"
+                        checked={filteredSections.length > 0 && filteredSections.every((s) => selectedSections.includes(s.id))}
+                        onChange={() => selectAllIds(filteredSections.map((s) => s.id), setSelectedSections)}
+                        aria-label={t('全选科室')}
+                      />
+                    </th>
                     <th>{t('科室名称')}</th>
                     <th>{t('所属部门')}</th>
                     <th className="num">{t('排序')}</th>
@@ -237,8 +379,16 @@ export function SystemConfigPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {sections.map((section) => (
-                    <tr key={section.id} className={section.active ? '' : 'row-inactive'}>
+                  {filteredSections.map((section) => (
+                    <tr key={section.id} className={`${section.active ? '' : 'row-inactive'} ${selectedSections.includes(section.id) ? 'row-selected' : ''}`}>
+                      <td className="checkbox-cell">
+                        <input
+                          type="checkbox"
+                          checked={selectedSections.includes(section.id)}
+                          onChange={() => toggleId(section.id, setSelectedSections)}
+                          aria-label={t('选择科室 {name}', { name: section.name })}
+                        />
+                      </td>
                       <td>
                         <span className="config-name">{section.name}</span>
                       </td>
@@ -293,17 +443,41 @@ export function SystemConfigPage() {
               {t('新增项目')}
             </Button>
           </header>
+          <ConfigBatchBar
+            search={projectSearch}
+            onSearch={setProjectSearch}
+            placeholder={t('搜索客户名称、项目代号或项目编号')}
+            selectedCount={selectedProjects.length}
+            totalCount={filteredProjects.length}
+            onSelectAll={() => selectAllIds(filteredProjects.map((p) => p.id), setSelectedProjects)}
+            onInvert={() => invertIds(filteredProjects.map((p) => p.id), selectedProjects, setSelectedProjects)}
+            onClear={() => setSelectedProjects([])}
+            onEnable={() => runBatch('project', selectedProjects, { setActive: true, active: true })}
+            onDisable={() => runBatch('project', selectedProjects, { setActive: true, active: false })}
+            sortValue={projectSort}
+            onSortChange={setProjectSort}
+            onSort={() => runSortBatch('project', selectedProjects, projectSort, () => toast.error(t('排序需为 0-9999 的整数。')))}
+            pending={batchMutation.isPending}
+          />
           {projectsQuery.isLoading ? (
             <LoadingPane label={t('正在加载项目…')} />
           ) : projectsQuery.isError ? (
             <ErrorPane message={getErrorMessage(projectsQuery.error)} onRetry={() => void projectsQuery.refetch()} />
-          ) : projects.length === 0 ? (
-            <EmptyState title={t('还没有项目')} description={t('新增第一个客户项目后，成员创建任务时即可选择对应项目。')} />
+          ) : filteredProjects.length === 0 ? (
+            <EmptyState title={t('没有符合条件的项目')} description={t('换一个关键词试试。')} />
           ) : (
             <div className="table-scroll">
               <table className="data-table config-table">
                 <thead>
                   <tr>
+                    <th className="checkbox-cell">
+                      <input
+                        type="checkbox"
+                        checked={filteredProjects.length > 0 && filteredProjects.every((p) => selectedProjects.includes(p.id))}
+                        onChange={() => selectAllIds(filteredProjects.map((p) => p.id), setSelectedProjects)}
+                        aria-label={t('全选项目')}
+                      />
+                    </th>
                     <th>{t('客户名称')}</th>
                     <th>{t('项目代号')}</th>
                     <th>{t('项目编号')}</th>
@@ -314,8 +488,16 @@ export function SystemConfigPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {projects.map((project) => (
-                    <tr key={project.id} className={project.active ? '' : 'row-inactive'}>
+                  {filteredProjects.map((project) => (
+                    <tr key={project.id} className={`${project.active ? '' : 'row-inactive'} ${selectedProjects.includes(project.id) ? 'row-selected' : ''}`}>
+                      <td className="checkbox-cell">
+                        <input
+                          type="checkbox"
+                          checked={selectedProjects.includes(project.id)}
+                          onChange={() => toggleId(project.id, setSelectedProjects)}
+                          aria-label={t('选择项目 {name}', { name: `${project.customerName} ${project.projectCode}` })}
+                        />
+                      </td>
                       <td><span className="config-name">{project.customerName}</span></td>
                       <td>{project.projectCode}</td>
                       <td>{project.projectNumber}</td>
@@ -434,7 +616,7 @@ export function SystemConfigPage() {
               </div>
               <div>
                 <dt>{t('导出格式')}</dt>
-                <dd>{t('Excel (.xlsx) 多工作表；PDF (.pdf) A4 横向报告；文件名 beichen-report-日期时间')}</dd>
+                <dd>{t('系统报表：Excel (.xlsx) 多工作表 / PDF (.pdf) A4 横向报告；会议纪要与待办：Excel (.xlsx) 三个工作表 / Word (.docx)')}</dd>
               </div>
             </dl>
           </div>
@@ -1037,5 +1219,87 @@ function ProjectFormModal({
         </div>
       </form>
     </Modal>
+  );
+}
+
+
+function ConfigBatchBar({
+  search,
+  onSearch,
+  placeholder,
+  selectedCount,
+  totalCount,
+  onSelectAll,
+  onInvert,
+  onClear,
+  onEnable,
+  onDisable,
+  sortValue,
+  onSortChange,
+  onSort,
+  pending,
+}: {
+  search: string;
+  onSearch: (value: string) => void;
+  placeholder: string;
+  selectedCount: number;
+  totalCount: number;
+  onSelectAll: () => void;
+  onInvert: () => void;
+  onClear: () => void;
+  onEnable: () => void;
+  onDisable: () => void;
+  sortValue: string;
+  onSortChange: (value: string) => void;
+  onSort: () => void;
+  pending: boolean;
+}) {
+  const { t } = useI18n();
+  const disabled = selectedCount === 0 || pending;
+  return (
+    <div className="batch-toolbar config-batch-toolbar" role="toolbar" aria-label={t('配置批量操作')}>
+      <div className="batch-toolbar-left">
+        <label className="filter-search config-search">
+          <Search size={14} aria-hidden="true" />
+          <input value={search} onChange={(event) => onSearch(event.target.value)} placeholder={placeholder} aria-label={placeholder} />
+          {search && (
+            <button type="button" className="config-search-clear" onClick={() => onSearch('')} aria-label={t('清空搜索')}>
+              <X size={13} />
+            </button>
+          )}
+        </label>
+        <Button variant="secondary" size="sm" icon={<UsersRound size={14} />} onClick={onSelectAll} disabled={totalCount === 0 || pending}>
+          {t('全选查询结果')}
+        </Button>
+        <Button variant="secondary" size="sm" onClick={onInvert} disabled={totalCount === 0 || pending}>
+          {t('反选')}
+        </Button>
+        <Button variant="ghost" size="sm" onClick={onClear} disabled={selectedCount === 0 || pending}>
+          {t('清空选择')}
+        </Button>
+        <span className="batch-selected-count">{t('已选 {selected} / {total}', { selected: selectedCount, total: totalCount })}</span>
+      </div>
+      <div className="batch-toolbar-right">
+        <input
+          className="input batch-sort-input"
+          type="number"
+          min={0}
+          max={9999}
+          value={sortValue}
+          onChange={(event) => onSortChange(event.target.value)}
+          placeholder={t('排序值')}
+          aria-label={t('批量排序值')}
+        />
+        <Button variant="secondary" size="sm" onClick={onSort} disabled={disabled || sortValue.trim() === ''}>
+          {t('批量设排序')}
+        </Button>
+        <Button variant="secondary" size="sm" onClick={onEnable} disabled={disabled}>
+          {t('批量启用')}
+        </Button>
+        <Button variant="secondary" size="sm" onClick={onDisable} disabled={disabled}>
+          {t('批量停用')}
+        </Button>
+      </div>
+    </div>
   );
 }

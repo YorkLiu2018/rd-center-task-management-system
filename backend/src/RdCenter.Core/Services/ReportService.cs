@@ -124,11 +124,17 @@ public sealed class ReportService
             throw AppException.BadRequest("PROJECT_NOT_FOUND", "所选项目不存在。");
         }
 
+        var assigneeKeyword = string.IsNullOrWhiteSpace(query.AssigneeKeyword) ? null : query.AssigneeKeyword.Trim();
+        var departmentKeyword = string.IsNullOrWhiteSpace(query.DepartmentKeyword) ? null : query.DepartmentKeyword.Trim();
+        if (assigneeKeyword is { Length: > 64 }) assigneeKeyword = assigneeKeyword[..64];
+        if (departmentKeyword is { Length: > 64 }) departmentKeyword = departmentKeyword[..64];
+
         return new ReportSpec(
             requested,
             requested == "custom" ? "day" : requested,
             start, end,
-            query.DepartmentId, query.SectionId, query.UserId, role, query.ProjectId);
+            query.DepartmentId, query.SectionId, query.UserId, role, query.ProjectId,
+            assigneeKeyword, departmentKeyword);
     }
 
     private async Task<ReportComputation> ComputeAsync(ReportSpec spec, bool includeDetails, CancellationToken ct)
@@ -141,6 +147,16 @@ public sealed class ReportService
         if (spec.SectionId.HasValue) usersQuery = usersQuery.Where(u => u.SectionId == spec.SectionId.Value);
         if (spec.UserId.HasValue) usersQuery = usersQuery.Where(u => u.Id == spec.UserId.Value);
         if (spec.Role is not null) usersQuery = usersQuery.Where(u => u.Role == spec.Role);
+        if (spec.AssigneeKeyword is not null)
+        {
+            var term = spec.AssigneeKeyword;
+            usersQuery = usersQuery.Where(u => u.Name.Contains(term) || u.Username.Contains(term));
+        }
+        if (spec.DepartmentKeyword is not null)
+        {
+            var term = spec.DepartmentKeyword;
+            usersQuery = usersQuery.Where(u => u.Department != null && u.Department.Name.Contains(term));
+        }
 
         var users = await usersQuery.ToListAsync(ct);
         var userIds = users.Select(u => u.Id).ToList();
@@ -419,7 +435,8 @@ public sealed class ReportService
 
     private sealed record ReportSpec(
         string RequestedGranularity, string BucketGranularity, DateOnly From, DateOnly To,
-        long? DepartmentId, long? SectionId, long? UserId, string? Role, long? ProjectId);
+        long? DepartmentId, long? SectionId, long? UserId, string? Role, long? ProjectId,
+        string? AssigneeKeyword, string? DepartmentKeyword);
 
     private sealed record UserInfo(
         long Id, string Name, string Role, long DepartmentId, string DepartmentName, int DepartmentSort,

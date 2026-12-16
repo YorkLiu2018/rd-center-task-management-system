@@ -18,7 +18,8 @@ public sealed class SummaryService
     }
 
     public async Task<WorkHoursSummaryResponse> GetWorkHoursAsync(
-        string? granularity, DateOnly? from, DateOnly? to, long? departmentId, long? userId, CancellationToken ct)
+        string? granularity, DateOnly? from, DateOnly? to, long? departmentId, long? userId, CancellationToken ct,
+        long? sectionId = null, long? projectId = null, string? userKeyword = null, string? departmentKeyword = null)
     {
         var g = (granularity ?? "day").Trim().ToLowerInvariant();
         if (g is not ("day" or "week" or "month"))
@@ -44,6 +45,20 @@ public sealed class SummaryService
         var query = _db.WorkLogs.AsNoTracking().Where(w => w.LogDate >= start && w.LogDate <= end);
         if (departmentId.HasValue) query = query.Where(w => w.DepartmentId == departmentId.Value);
         if (userId.HasValue) query = query.Where(w => w.UserId == userId.Value);
+        if (sectionId.HasValue) query = query.Where(w => w.SectionId == sectionId.Value);
+        if (projectId.HasValue) query = query.Where(w => w.Task != null && w.Task.ProjectId == projectId.Value);
+        if (!string.IsNullOrWhiteSpace(userKeyword))
+        {
+            var term = userKeyword.Trim();
+            if (term.Length > 64) term = term[..64];
+            query = query.Where(w => w.User != null && (w.User.Name.Contains(term) || w.User.Username.Contains(term)));
+        }
+        if (!string.IsNullOrWhiteSpace(departmentKeyword))
+        {
+            var term = departmentKeyword.Trim();
+            if (term.Length > 64) term = term[..64];
+            query = query.Where(w => w.Department != null && w.Department.Name.Contains(term));
+        }
 
         var dateStats = await query
             .GroupBy(w => w.LogDate)

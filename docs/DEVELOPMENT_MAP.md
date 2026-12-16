@@ -4,6 +4,8 @@
 >
 > 第二轮（本轮）增量已合并进本图：系统更名「研发中心北辰管理系统」、科室与系统配置、管理员修改/复位密码、敏捷看板个人趋势与粘性标题、任务高级/模糊查询、工时模糊查询、系统报表与 Excel/PDF 导出、联系我们、三套皮肤与中英文切换。
 
+> 第四轮（本轮）增量：①任务管理之外的高级查询补全（工时日志 / 工时汇总 / 负荷管理 / 系统报表 / 成员管理 / 会议纪要 / 敏捷看板人员列表）；②敏捷看板新增独立「会议纪要与待办」看板（本人待办可维护至关闭，N+1 / N+2 领导可见下属待办进展与相关会议纪要）；③成员管理 / 系统配置批量操作（勾选、全选筛选结果、反选、清空后批量修改），成员新增 N+1 直接领导 / N+2 间接领导；④工作台新增「会议纪要」模块（部门 / 科室 / 项目组 / 其它类型、待办可挂给成员或团队成员、按日 / 月 / 季 / 年 / 任意时段查询、导出 Excel / Word）；⑤Windows 安装向导安装包（Inno Setup，自包含 .NET 运行时，自动建库建账号、写生产配置、注册 Windows 服务、防火墙规则）。
+
 ## 0. 先读哪里
 
 | 你要做什么 | 先看 | 再验证 |
@@ -29,7 +31,7 @@
 1. **任务流转**：`PATCH /api/tasks/{id}/status` → `TaskStatuses` 状态机校验 → 更新 `tasks`（阻塞写入 `blocked_reason / blocked_at`）→ 追加 `task_status_history`（含 department_id / section_id）→ 刷新负责人当日看板快照并失效缓存。
 2. **工时填报**：`POST/PUT/DELETE /api/work-logs` → 写 `work_logs`（`section_id` 取成员当前科室）→ **MySQL 触发器**重算 `tasks.actual_hours = SUM(work_logs.hours)` → 刷新该成员当日快照。
 3. **敏捷看板读取**：`GET /api/board/users/{id}` → 校验成员 → `IBoardReadCache` → 未命中读物化表 `board_snapshots` → 缓存返回；请求期不聚合 `tasks/work_logs`。
-4. **个人趋势 / 系统报表**：读 `tasks`（按 `due_date` 归集）与 `work_logs`（按 `log_date` 归集），使用 `PeriodBuckets` 生成周期桶；系统报表导出走 `ReportService.GetExportDataAsync` 取明细后由 `ReportExportService` 生成 Excel / PDF。
+### 技术债 / 风险清单（按优先级）个人趋势 / 系统报表**：读 `tasks`（按 `due_date` 归集）与 `work_logs`（按 `log_date` 归集），使用 `PeriodBuckets` 生成周期桶；系统报表导出走 `ReportService.GetExportDataAsync` 取明细后由 `ReportExportService` 生成 Excel / PDF。
 5. **改密 / 停用**：管理员 `POST /api/users/{id}/reset-password` 或 `PUT /api/users/{id}` 修改 `password_hash` 并 `token_version += 1`；JWT 校验中间件每次请求回查 `active` 与 `token_version`，旧令牌立即 401。
 
 ## 2. 架构底线与落点
@@ -53,8 +55,9 @@ backend/
     Domain/Entities.cs                 实体：Department, Section, User, TaskItem, WorkLog,
                                        TaskStatusHistory, BoardSnapshot, SystemSetting
     Data/AppDbContext.cs               表名/索引/外键/snake_case；DbSet
-    Data/Migrations/                   含 20261215164326_AddSectionsConfigAndReports（科室/配置/回填）
-                                       与 20261216061718_AddProjectsAndLoadGroups（项目、分组、tasks.project_id）
+    Data/Migrations/                   含 20261215164326_AddSectionsConfigAndReports（科室/配置/回填）、
+                                       20261216061718_AddProjectsAndLoadGroups（项目、分组、tasks.project_id）、
+                                       AddMeetingsLeadersAndTodos（users 领导字段、会议纪要/待办/进展表）
     Contracts/                         DTO：AuthAndUsersDtos, TaskDtos, WorkLogDtos, BoardDtos,
                                        ConfigDtos, TrendAndReportDtos, SummaryDtos
     Services/
@@ -64,6 +67,8 @@ backend/
       ProjectService.cs                客户项目：管理员 CRUD（代号/编号唯一）+ 公开选项 + 任务关联校验
       LoadService.cs                   负荷管理：任意分组 CRUD / 批量成员 + 全员负荷对比与负荷看板数据
       LoadLevels.cs                    负荷阈值（<9h under、>10h warning、>13h danger）与排序权重
+      MeetingService.cs                会议纪要 / 待办 CRUD、权限、进展记录、看板聚合、查询与导出数据
+      MeetingExportService.cs          会议纪要与待办导出 Excel（3 表 + 说明）/ Word（.docx，OpenXML）
       SystemSettingService.cs          联系信息（默认刘昌元 / liuchangyuan@btl-auto.com）
       InitialHintService.cs            首次登录默认管理员提示（仅当管理员仍使用默认初始密码时返回）
       UserService.cs                   成员列表/搜索/创建/更新/密码修改与复位/科室校验/同步历史数据
@@ -100,15 +105,24 @@ frontend/
                                        BlockedReasonModal, StatusActions, UserPicker,
                                        TrendChart, PersonTrendPanel, PasswordResetModal,
                                        PreferencesControls, UserFormModal, HoursBarChart,
-                                       LoadGroupMembersModal, ui.tsx 等
-  src/pages/                           Login, Board, Tasks, WorkLogs, Summary, Load, Reports, Team,
+                                       LoadGroupMembersModal, MeetingFormModal, MeetingTodoBoard,
+                                       MeetingTodoCreateModal, MeetingTodoEditModal, ui.tsx 等
+  src/pages/                           Login, Board, Meetings, Tasks, WorkLogs, Summary, Load, Reports, Team,
                                        SystemConfig, Guide, Contact, NotFound
   src/lib/                             date.ts（周期标签/默认范围含负荷范围）、project.ts（项目展示格式化）、
-                                       taskFlow.ts、invalidation.ts、boardOptimistic.ts、hooks.ts、queryClient
-  src/i18n/                            index.ts（translate/localizeError）、en.ts（约 900 条英文映射）
+                                       meeting.ts（会议类型 / 待办状态标签）、taskFlow.ts、invalidation.ts、
+                                       boardOptimistic.ts、hooks.ts、queryClient
+  src/i18n/                            index.ts（translate/localizeError）、en.ts（约 1146 条英文映射）
   src/preferences/                     PreferencesContext（theme: pine/ocean/sunset；locale: zh/en）
   src/styles/                          tokens.css（三套皮肤变量）、base/layout/components/pages/new-features
-  e2e/smoke.mjs                        端到端冒烟 + 39 张截图
+  e2e/smoke.mjs                        前三轮端到端冒烟
+  e2e/round4.mjs                       第四轮端到端冒烟（会议纪要 / 待办看板 / 批量操作 / 高级查询 / Word 导出）
+installer/
+  RdCenterTaskManagement.iss           Inno Setup 安装向导脚本（中文界面、数据库/服务/管理员配置页、服务前停旧进程）
+  install-service.ps1                  安装后自动建库建账号、写 appsettings.Production.json、注册并启动 Windows 服务
+  uninstall-service.ps1                卸载：停止并删除 Windows 服务与防火墙规则
+  ChineseSimplified.isl                安装向导简体中文语言文件
+  README-INSTALL.txt                   安装 / 静默安装 / 运维说明（随包复制）
 docs/                                  DEVELOPMENT_MAP.md、DEPLOYMENT.md、screenshots/
 scripts/                               reset-demo-data.sql（含 sections/system_settings）、verify.ps1、build-release.ps1 等
 ```
@@ -145,6 +159,8 @@ tasks.parent_task_id ── tasks.id（SET NULL，防环）
 users 1 ── n board_snapshots (user_id + snapshot_date)
 projects 1 ── n tasks (tasks.project_id, SET NULL)
 load_groups 1 ── n load_group_members n ── 1 users
+users 1 ── n users (direct_leader_id / indirect_leader_id, SET NULL；N+1 / N+2 领导)
+meeting_minutes 1 ── n meeting_todos 1 ── n meeting_todo_logs；meeting_todos n ── 1 users(assignee)
 system_settings（key-value）
 ```
 
@@ -157,6 +173,9 @@ system_settings（key-value）
 | `projects` | `customer_name, project_code, project_number, active, sort_order, created_at` | `ux_projects_project_code`、`ux_projects_project_number`、`ix_projects_active_sort_order` |
 | `load_groups` | `name, description, created_by_id, created_at, updated_at` | `ux_load_groups_name`、`ix_load_groups_created_by_id` |
 | `load_group_members` | PK(`load_group_id, user_id`), `added_at` | `ix_load_group_members_user_id` |
+| `meeting_minutes` | `title, meeting_type, department_id, section_id, project_id, meeting_date, location, attendees, content, decisions, created_by_id, created_at, updated_at` | `ix_meeting_minutes_meeting_date_type(meeting_date, meeting_type)`、`ix_meeting_minutes_department_id`、`ix_meeting_minutes_section_id`、`ix_meeting_minutes_project_id`、`ix_meeting_minutes_created_by_id` |
+| `meeting_todos` | `meeting_id, department_id, section_id, title, description, assignee_id, due_date, status, progress_note, closed_at, created_at, updated_at` | `ix_meeting_todos_meeting_id`、`ix_meeting_todos_assignee_id_status(assignee_id, status)`、`ix_meeting_todos_due_date`、`ix_meeting_todos_department_id` |
+| `meeting_todo_logs` | `meeting_todo_id, department_id, from_status, to_status, note, created_by_id, created_at` | `ix_meeting_todo_logs_todo_id_created_at(meeting_todo_id, created_at)`、`ix_meeting_todo_logs_department_id` |
 | `users` | `username, name, department_id, section_id, role, active, password_hash, token_version` | `ux_users_username`、`ix_users_department_id_active`、`ix_users_section_id` |
 | `tasks` | `title, description, assignee_id, department_id, section_id, project_id, status, estimated_hours, actual_hours, due_date, parent_task_id, blocked_reason, blocked_at, created_by_id, created_at, updated_at` | `ix_tasks_assignee_id_status`、`ix_tasks_assignee_id_due_date`、`ix_tasks_due_date`、`ix_tasks_department_id_status`、`ix_tasks_section_id`、`ix_tasks_project_id`、`ix_tasks_parent_task_id`、`ix_tasks_status_updated_at` |
 | `work_logs` | `user_id, task_id, department_id, section_id, log_date, hours, note` | `ix_work_logs_user_id_log_date`、`ix_work_logs_department_id_log_date`、`ix_work_logs_section_id`、`ix_work_logs_task_id`、`ix_work_logs_log_date` |
@@ -164,7 +183,7 @@ system_settings（key-value）
 | `board_snapshots` | PK(`user_id, snapshot_date`), `department_id, section_id, planned_hours, actual_hours, task_summary_json(json), generated_at` | `ix_board_snapshots_department_id_snapshot_date`、`section_id`、`snapshot_date` |
 | `system_settings` | PK `setting_key`, `value, updated_at` | — |
 
-约束要点：`sections.department_id`、`users.department_id`、`tasks.department_id/assignee_id`、`work_logs.department_id/user_id/task_id`、`task_status_history.changed_by_id`、`load_groups.created_by_id` 为 RESTRICT；`section_id`、`project_id`、`parent_task_id` 为 SET NULL；`load_group_members` 随分组 / 用户级联删除；不提供历史表硬删除入口。注：`projects` 与 `load_groups` 是跨部门的全局业务配置/协作分组表，按需求不强制按单一部门归属，其余数据表均保留 `department_id`。
+约束要点：`sections.department_id`、`users.department_id`、`tasks.department_id/assignee_id`、`work_logs.department_id/user_id/task_id`、`task_status_history.changed_by_id`、`load_groups.created_by_id`、`meeting_minutes.department_id/created_by_id`、`meeting_todos.assignee_id/department_id`、`meeting_todo_logs.created_by_id` 为 RESTRICT；`users.direct_leader_id/indirect_leader_id`、`section_id`、`project_id`、`parent_task_id`、`meeting_minutes.section_id/project_id`、`meeting_todos.section_id` 为 SET NULL；`meeting_todos` 随会议纪要级联删除、`meeting_todo_logs` 随待办级联删除、`load_group_members` 随分组 / 用户级联删除；不提供历史表硬删除入口。注：`projects` 与 `load_groups` 是跨部门的全局业务配置/协作分组表，按需求不强制按单一部门归属，其余数据表均保留 `department_id`。
 
 ### 5.3 触发器（工时汇总不变量）
 
@@ -175,8 +194,9 @@ system_settings（key-value）
 - 第二轮迁移：`20261215164326_AddSectionsConfigAndReports`：建 `sections`、`system_settings`；给 `departments` 加 `active/sort_order`；给 `users` 加 `section_id/token_version`；给 `tasks/work_logs/task_status_history/board_snapshots` 加 `section_id`；新增 `ix_tasks_assignee_id_due_date` 等索引；**回填 SQL**：为已有部门补建启用状态的「{部门名}综合科」、回填各表 `section_id`、写入默认联系信息（`ON DUPLICATE KEY UPDATE` 不覆盖已有配置）。
 - 新库/升级：`backend` 下 `dotnet ef migrations add <Name> --project src/RdCenter.Core --startup-project src/RdCenter.Api`、`dotnet ef database update`（本机工具 `D:\TOOLS\dotnet-tools\dotnet-ef.exe`）。
 - 第三轮迁移：`20261216061718_AddProjectsAndLoadGroups`：建 `projects`、`load_groups`、`load_group_members`；`tasks` 增可空 `project_id` 与外键（SET NULL）和索引；历史任务 `project_id` 为空，由管理员配置项目后在任务编辑中选择关联；无破坏性回填。
-- 重置本地演示数据：执行 `scripts/reset-demo-data.sql`（清空 `task_status_history, work_logs, board_snapshots, tasks, load_group_members, load_groups, projects, users, sections, departments, system_settings`），重启 API（Development + `SeedDemoData=true` 且无用户）。
-- 演示种子：4 部门（软件开发部/测试验证部/产品设计部/电子硬件部）、10 科室（软件一科~四科、测试一科/二科、产品设计科/交互设计科、电子硬件开发一科/二科）、4 客户项目（北辰汽车 BC-EPS PRJ-2026-001、远航新能源 YH-BMS PRJ-2026-002、星河智驾 XH-ADAS PRJ-2026-003、恒基电子 HJ-HW PRJ-2026-004）、2 个负荷分组（软件一科、电子硬件项目组）、15 成员、36 任务（全部关联项目）、28 条工时、看板快照、联系信息；密码统一 `Demo@123`。
+- 第四轮迁移：`AddMeetingsLeadersAndTodos`：`users` 增可空 `direct_leader_id` / `indirect_leader_id`（自引用 SET NULL 外键与非唯一索引）；新建 `meeting_minutes`、`meeting_todos`、`meeting_todo_logs`（均带 `department_id`）。历史成员领导为空、历史会议为空，由管理员后续配置。
+- 重置本地演示数据：执行 `scripts/reset-demo-data.sql`（清空 `meeting_todo_logs, meeting_todos, meeting_minutes, task_status_history, work_logs, board_snapshots, tasks, load_group_members, load_groups, projects, users, sections, departments, system_settings`），重启 API（Development + `SeedDemoData=true` 且无用户）。
+- 演示种子：4 部门、10 科室、4 客户项目（北辰汽车 BC-EPS PRJ-2026-001、远航新能源 YH-BMS PRJ-2026-002、星河智驾 XH-ADAS PRJ-2026-003、恒基电子 HJ-HW PRJ-2026-004）、2 个负荷分组、15 成员（部门经理直属管理员，成员直属部门经理、间接领导为管理员；Grace/Heidi 直属唐立新，Ivan 直属苏晚晴，邓凯文直属梁志远）、36 任务、28 条工时、4 条会议纪要与 10 条会议待办（含待处理 / 处理中 / 已关闭与进展记录）、看板快照、联系信息；密码统一 `Demo@123`。
 
 ## 6. 状态机与业务规则
 
@@ -303,6 +323,41 @@ in_progress ──▶ todo
 - 排序（`sort`）：`load`（默认，按等级 danger > warning > normal > under，再按日均峰值、日均计划、日均实际、任务数降序）、`planned`、`actual`、`tasks`、`name`。
 - 项目筛选：范围限定为有该项目任务的启用成员，且其任务 / 工时仅统计该项目（用于按项目组查看负荷）。
 
+### 6.8 N+1 / N+2 领导与成员批量修改（`UserService`）
+
+- 字段：`users.direct_leader_id`（N+1 直接领导）、`users.indirect_leader_id`（N+2 间接领导），可空；只能指向启用中的现有成员，且不能是本人（`LEADER_NOT_FOUND` / `LEADER_INACTIVE` / `LEADER_SELF`）；创建 / 编辑成员可同时设置。
+- 成员列表 / 搜索返回 `DirectLeaderId/Name`、`IndirectLeaderId/Name`；`/api/users/search` 支持 `directLeaderId`、`indirectLeaderId` 过滤；`/api/users/search-ids`（管理员）返回当前筛选全部匹配 ID，供前端全选当前筛选结果与反选。
+- 批量修改 `POST /api/users/batch-update`（管理员）：`SelectAll=true` 时按同搜索筛选条件选中（可跟踪实体），否则按 `Ids`；`changes` 只应用 `Set*` 为 true 的属性：部门 + 科室（同时设置，校验启用）、角色、启用状态、直接领导 / 间接领导（支持 `Clear*` 清空）；至少一项。停用当前登录管理员报 `CANNOT_DEACTIVATE_SELF`；批量改角色 / 停用导致无启用管理员报 409 `LAST_ADMIN`；领导不能是任一被修改成员本人（`LEADER_SELF`）。部门 / 科室变更同步历史任务、流转历史、工时、看板快照归属并刷新活跃成员看板；停用成员时递增 `token_version`。
+- 领导关系用途：敏捷看板人员列表「仅看我的下属」；负荷管理与成员管理高级筛选；会议待办看板向直接 / 间接领导展示下属待办进展。
+
+### 6.9 会议纪要与待办规则（`MeetingService` / `MeetingExportService`）
+
+- 会议类型 `department | section | project | other`；`meeting_date` 必填；部门必填；科室（若填）必须属于该部门；项目（若填）必须存在；标题 1–200，内容 ≤ 8000，决议 ≤ 4000，参会人员 ≤ 1000。
+- 权限：所有登录用户可查询与查看；只有会议创建者或管理员可编辑 / 删除会议、追加待办、删除待办（`403`）。待办负责人、会议创建者或管理员可维护待办内容、截止日期与状态（`open / in_progress / done / closed`）并记录进展；关闭后不允许编辑内容（400 `TODO_CLOSED`），仅创建者或管理员可重新打开（负责人自行重开 403）。改派负责人仅创建者或管理员。
+- 待办状态流转：非关闭状态下可在 `open / in_progress / done / closed` 之间更新；关闭时写 `closed_at` 并清空 `progress_note` 不变；重新打开清空 `closed_at`；每次状态或进展变化追加 `meeting_todo_logs`（含 from/to/note/操作者）。`overdue` = 有截止日期且早于今天且未完成 / 未关闭。
+- 批量指派：`POST /api/meetings/{id}/todos` 的 `assigneeIds` 可为多名启用成员，按人去重后为每人创建一条待办与初始日志；创建会议时可在 `todos[]` 中携带多条待办与多负责人。单次最多 100 条待办。
+- 查询：`GET /api/meetings` 与 `/api/meetings/export` 支持 `granularity=day|month|quarter|year|custom` + `from/to`（范围 ≤ 3660 天）、`meetingType`、`departmentId`、`sectionId`、`projectId`、`assigneeId`（有该负责人待办的会议，且返回 / 导出时仅保留匹配待办）、`todoStatus`、`keyword`（标题 / 内容 / 决议 / 地点 / 参会人 / 项目名称代号编号 / 待办标题说明 / 负责人姓名账号）。分页 `page/pageSize`（1–100）。
+- 看板 `GET /api/meetings/todo-board/{userId}`：`ownTodos`（指派给该成员全部待办，优先未关闭 / 按截止日）、`directReportTodos`（`DirectLeaderId=userId` 的启用成员待办）、`indirectReportTodos`（`IndirectLeaderId=userId` 且不重复直属的启用成员待办）、`minutes`（该成员创建 / 作为负责人或其下属有待办的会议，或参会人员文本包含该成员姓名的会议，最近 50 条）；`canEdit/canClose/canReassign` 按当前查看者计算。
+- 导出：Excel 四个工作表（会议纪要 / 待办事项 / 待办进展 / 导出说明），Word 为 .docx（标题、筛选期间、每场会议元数据、内容、决议、待办列表、最新进展、进展记录），支持 `lang=zh|en`；文件名 `beichen-meetings-yyyyMMdd-HHmm.xlsx|.docx`。
+
+### 6.10 配置批量操作规则（`ConfigService` / `ProjectService`）
+
+- 部门 / 科室 / 项目均提供 `POST /api/config/{departments|sections|projects}/batch-update`（管理员）：`ids` 去重非空，`changes` 至少一项；支持 `setActive + active` 与 `setSortOrder + sortOrder`（0–9999，越界 400）。
+- 停用部门时若其下仍有启用成员返回 409 `DEPARTMENT_HAS_ACTIVE_USERS`；停用科室时若仍有启用成员返回 409 `SECTION_HAS_ACTIVE_USERS`；任一 ID 不存在返回 404。
+
+### 6.11 高级查询补全
+
+- 工时日志：`userKeyword`（成员姓名 / 账号模糊）、`departmentKeyword`（部门名称模糊）、`hoursMin/hoursMax`（0–24，min>max 返回 400 `INVALID_HOURS_RANGE`）。
+- 工时汇总：`sectionId`、`projectId`、`userKeyword`、`departmentKeyword`。
+- 负荷管理：`keyword`（姓名 / 账号 / 部门 / 科室模糊）、`directLeaderId`、`indirectLeaderId`（前端高级查询面板使用）。
+- 系统报表：`assigneeKeyword`（成员姓名 / 账号模糊）、`departmentKeyword`（部门名称模糊），导出同样生效。
+- 成员管理：直接领导 / 间接领导筛选与所属项目筛选。
+- 敏捷看板人员列表：前端按科室、角色、是否有阻塞、是否我的直属 / 间接下属筛选（概览接口返回 `directLeaderId/indirectLeaderId`）。
+
+### 7.8 会议纪要与待办导出
+
+Excel 工作簿 4 个工作表：`会议纪要`（日期 / 标题 / 类型 / 部门 / 科室 / 项目 / 地点 / 参会人 / 创建人 / 内容 / 决议 / 待办总数 / 未关闭待办）、`待办事项`（会议日期 / 标题 / 待办 / 说明 / 负责人 / 部门 / 科室 / 直接领导 / 间接领导 / 截止日期 / 状态 / 最新进展 / 创建时间 / 关闭时间）、`待办进展`（会议日期 / 标题 / 待办 / 负责人 / 变更前状态 / 变更后状态 / 进展说明 / 更新人 / 更新时间）、`导出说明`（期间 / 筛选条件 / 会议数 / 待办数）。Word 报告以 A4 文档输出同样信息的可读排版，英文导出将类型 / 状态翻译为英文。
+
 ### 7.7 报告项目维度
 
 系统报表 `ReportQuery.ProjectId` 在筛选成员（部门 / 科室 / 人员 / 角色）基础上，进一步将任务与工时限定为该项目的任务 / 工时；响应新增 `projects[]`（`ReportProjectRow`：客户名称、项目代号、项目编号、人数、任务数、已完成、计划工时、实际工时、工时记录数），仅包含有归属项目的任务与工时；任务 / 工时明细带项目展示字符串 `客户名称 · 项目代号 · 项目编号`。Excel 新增「按项目 / By Project」工作表（共 8 个）并在任务 / 工时明细中增加「项目」列；PDF 增加「按项目统计」段与明细项目列。
@@ -326,6 +381,8 @@ in_progress ──▶ todo
 | `ConfigService` | DbContext | 管理员部门/科室 CRUD 与守卫 |
 | `ProjectService` | DbContext, IClock | 客户项目 CRUD（代号/编号唯一）、公开选项、任务项目校验 |
 | `LoadService` | DbContext, IClock | 负荷分组与成员维护、全员负荷对比 / 负荷看板计算（计划日摊、实际日志、任务数、阈值等级、排序） |
+| `MeetingService` | DbContext, IClock | 会议纪要与待办 CRUD、权限、进展日志、看板聚合、查询与导出数据（调用 MeetingExportService） |
+| `MeetingExportService` | 无（静态工具） | 会议纪要与待办导出 Excel（ClosedXML）/ Word（OpenXML），中英文 |
 | `SystemSettingService` | DbContext | 联系信息读写与校验 |
 | `InitialHintService` | DbContext, PasswordHasher | 校验启用中管理员是否仍使用内置默认密码（`Admin@123` / `Demo@123`），返回首次登录提示（不新增数据库字段） |
 | `UserService` | DbContext, BoardService, PasswordHasher | 成员搜索/创建/更新/调部门同步/改密复位 |
@@ -351,7 +408,9 @@ in_progress ──▶ todo
 | GET | `/system/contact` | 匿名 | 联系我们 `{developerName,email}` |
 | GET | `/system/initial-admin-hint` | 匿名（`no-store`） | 首次登录默认管理员提示 `{show,username,name,password,departmentName,sectionName}`；仅当存在启用中管理员仍使用默认初始密码时 `show=true`，改密后自动 `show=false` |
 | GET | `/users?activeOnly=&departmentId=` | 登录 | 成员列表（非管理员仅启用） |
-| GET | `/users/search?keyword=&departmentId=&sectionId=&role=&status=&projectId=&page=&pageSize=` | 登录 | 分页模糊搜索；`status` 取值 `active` / `inactive` / `all`（默认 active；非 active 仅管理员）；`projectId` 筛选有该项目任务的成员 |
+| GET | `/users/search?keyword=&departmentId=&sectionId=&role=&status=&projectId=&directLeaderId=&indirectLeaderId=&page=&pageSize=` | 登录 | 分页模糊搜索；`status` 取值 `active` / `inactive` / `all`（默认 active；非 active 仅管理员）；`projectId` 筛选有该项目任务的成员；支持按直接 / 间接领导筛选 |
+| GET | `/users/search-ids?keyword=&departmentId=&sectionId=&role=&status=&projectId=&directLeaderId=&indirectLeaderId=` | 管理员 | 返回当前筛选全部成员 ID（全选筛选结果 / 反选） |
+| POST | `/users/batch-update` | 管理员 | 批量修改成员配置（部门 / 科室、角色、状态、N+1/N+2 领导；支持 `selectAll` 按筛选或 `ids`） |
 | POST | `/users` | 管理员 | 创建成员（含 `sectionId` 必填、初始密码 8–72） |
 | PUT | `/users/{id}` | 管理员 | 更新成员（姓名/部门/科室/角色/启停；password 非空则改密并使旧令牌失效） |
 | POST | `/users/{id}/reset-password` | 管理员 | `{mode:"set",newPassword}` 或 `{mode:"reset"}` → `{mode,temporaryPassword}`；旧令牌失效 |
@@ -359,22 +418,30 @@ in_progress ──▶ todo
 | GET/POST/PUT | `/config/sections`、`/config/sections/{id}` | 管理员 | 科室配置（`?departmentId=` 过滤） |
 | GET/PUT | `/config/settings` | 管理员 | 联系信息配置 |
 | GET/POST/PUT | `/config/projects`、`/config/projects/{id}` | 管理员 | 客户项目配置（客户名称 / 项目代号 / 项目编号 / 排序 / 启停） |
+| POST | `/config/projects/batch-update`、`/config/departments/batch-update`、`/config/sections/batch-update` | 管理员 | 配置批量启停 / 批量排序 |
 | GET | `/projects?includeInactive=` | 登录 | 项目选项（默认仅启用；任务表单、筛选与报表历史过滤使用） |
 | GET | `/tasks?assigneeId=&departmentId=&sectionId=&projectId=&status=&statuses=&keyword=&assigneeKeyword=&departmentKeyword=&dueFrom=&dueTo=&overdue=&page=&pageSize=` | 登录 | 任务分页与高级/模糊查询（keyword 同时匹配项目名称 / 代号 / 编号） |
 | GET/POST/PUT/DELETE | `/tasks/{id}`、`/tasks` | 登录（按角色/归属） | 任务详情 / 创建 / 编辑 / 删除 |
 | PATCH | `/tasks/{id}/status` | 登录（按角色/归属） | `{toStatus,blockedReason?,note?}` |
-| GET/POST/PUT/DELETE | `/work-logs`、`/work-logs/{id}` | 登录（本人/管理员） | 工时查询（`userId,taskId,from,to,departmentId,sectionId,projectId,keyword,page,pageSize`，返回任务所属项目）与写操作 |
+| GET/POST/PUT/DELETE | `/work-logs`、`/work-logs/{id}` | 登录（本人/管理员） | 工时查询（`userId,taskId,from,to,departmentId,sectionId,projectId,keyword,userKeyword,departmentKeyword,hoursMin,hoursMax,page,pageSize`，返回任务所属项目）与写操作 |
 | GET | `/board/users/{userId}?date=` | 登录 | 个人看板快照 |
 | GET | `/board/users/{userId}/trend?granularity=&from=&to=` | 登录 | 个人任务与工时趋势 |
 | GET | `/board/overview?departmentId=&date=` | 登录 | 团队看板概览 |
 | POST | `/board/refresh` | 登录 | 刷新快照（范围按角色） |
 | GET | `/summaries/work-hours?granularity=&from=&to=&departmentId=&userId=` | 登录 | 工时汇总 |
-| GET | `/reports/overview?granularity=&from=&to=&departmentId=&sectionId=&projectId=&userId=&role=` | 登录 | 系统报表数据（含 `projects[]` 项目维度） |
-| GET | `/reports/export?format=xlsx 或 pdf&lang=zh 或 en&...&projectId=` | 登录 | 导出报表（附件；8 个工作表 / PDF 含按项目统计） |
+| GET | `/reports/overview?granularity=&from=&to=&departmentId=&sectionId=&projectId=&userId=&role=&assigneeKeyword=&departmentKeyword=` | 登录 | 系统报表数据（含 `projects[]` 项目维度；高级模糊筛选） |
+| GET | `/reports/export?format=xlsx 或 pdf&lang=zh 或 en&...&projectId=&assigneeKeyword=&departmentKeyword=` | 登录 | 导出报表（附件；8 个工作表 / PDF 含按项目统计） |
+| GET | `/summaries/work-hours?granularity=&from=&to=&departmentId=&userId=&sectionId=&projectId=&userKeyword=&departmentKeyword=` | 登录 | 工时汇总（高级筛选） |
 | GET | `/load/groups`、`/load/groups/{id}` | 登录 | 负荷分组列表 / 详情（含成员与 `canEdit`） |
 | POST/PUT/DELETE | `/load/groups`、`/load/groups/{id}` | 登录（创建者或管理员修改/删除） | 负荷分组 CRUD |
 | POST/DELETE | `/load/groups/{id}/members`、`/load/groups/{id}/members/{userId}` | 登录（创建者或管理员） | 批量添加 / 移除分组成员 |
-| GET | `/load/overview?granularity=day 或 month 或 quarter 或 year 或 custom&from=&to=&groupId=&departmentId=&sectionId=&projectId=&keyword=&sort=` | 登录 | 全员负荷对比 / 负荷看板数据（周期、每人单元格、任务数、阈值等级、汇总） |
+| GET | `/load/overview?granularity=day 或 month 或 quarter 或 year 或 custom&from=&to=&groupId=&departmentId=&sectionId=&projectId=&keyword=&sort=&directLeaderId=&indirectLeaderId=` | 登录 | 全员负荷对比 / 负荷看板数据（周期、每人单元格、任务数、阈值等级、汇总） |
+| GET | `/meetings?granularity=&from=&to=&meetingType=&departmentId=&sectionId=&projectId=&assigneeId=&todoStatus=&keyword=&page=&pageSize=` | 登录 | 会议纪要分页查询（按待办负责人 / 状态筛选时仅返回匹配待办） |
+| GET | `/meetings/{id}` | 登录 | 会议纪要详情（含待办与进展） |
+| POST/PUT/DELETE | `/meetings`、`/meetings/{id}` | 登录（创建者或管理员修改 / 删除） | 会议纪要 CRUD（创建时可携带 `todos[]` 与多负责人） |
+| GET | `/meetings/todo-board/{userId}` | 登录 | 敏捷看板独立会议纪要与待办看板（本人待办、直接 / 间接下属待办、相关会议纪要） |
+| GET | `/meetings/export?format=xlsx 或 docx&lang=zh 或 en&...同列表筛选` | 登录 | 导出会议纪要与待办（Excel 4 表 / Word .docx 附件） |
+| POST/PUT/PATCH/DELETE | `/meetings/{id}/todos`、`/meetings/todos/{todoId}`、`/meetings/todos/{todoId}/status` | 登录（负责人 / 创建者 / 管理员） | 批量新增待办（`assigneeIds`）、编辑待办内容 / 改派、更新状态与进展、删除待办 |
 
 统一错误码：`VALIDATION_ERROR`、`INVALID_*`、`*_NOT_FOUND`、`*_EXISTS`、`*_HAS_ACTIVE_USERS`、`FORBIDDEN`、`UNAUTHORIZED` 等；前端 `i18n/index.ts` 的 `EN_ERROR_MESSAGES` 将常用错误码映射为英文。
 
@@ -395,6 +462,7 @@ in_progress ──▶ todo
 | `/login` | `LoginPage` | 匿名（已登录跳 `/board`） |
 | `/` | 重定向 `/board` | 登录 |
 | `/board` | `BoardPage` | 登录 |
+| `/meetings` | `MeetingsPage` | 登录（会议纪要） |
 | `/tasks` | `TasksPage` | 登录 |
 | `/work-logs` | `WorkLogsPage` | 登录 |
 | `/summary` | `SummaryPage` | 登录 |
@@ -432,6 +500,12 @@ Provider 顺序：`QueryClientProvider > PreferencesProvider > ToastProvider > A
 | `pages/ReportsPage.tsx` | 粒度按日/按月/按年/自由日期 + 日期范围校验；部门/科室级联 + 人员 UserPicker + 角色；KPI 条；`TrendChart`；明细 tabs（按周期/按部门/按科室/按成员）；Excel/PDF 一键下载（`downloadFile` 带 Bearer 与文件名解析） |
 | `pages/LoadPage.tsx` | 负荷管理：视图切换（负荷对比 / 负荷看板）、粒度（按日 / 按月 / 按季 / 按年 / 任意时段）与日期范围校验、范围筛选（分组 / 部门 / 科室 / 项目 / 排序）、颜色图例（<9 绿 / 9–10 正常 / >10 橙 / >13 红）、全员工时与任务数条形对比、按周期矩阵（每个单元格计划 / 实际两项按各自等级着色）、自动排序负荷看板卡片、KPI 汇总、分组新建 / 编辑 / 删除与成员管理入口 |
 | `components/LoadGroupMembersModal.tsx` | 管理分组成员：当前成员列表与移除；按关键词 / 部门 / 科室 / 项目 / 角色筛选启用成员（`usersApi.search`，最多显示前 100 人）后勾选、全选当前筛选结果并批量添加到分组（创建者或管理员可编辑，其他成员只读） |
+| `pages/MeetingsPage.tsx` | 会议纪要：按日 / 月 / 季 / 年 / 任意时段（≤3660 天）与会议类型 / 部门 / 关键词筛选 + 高级查询（科室 / 项目 / 待办负责人 / 待办状态）；会议卡片展示内容、决议与待办（状态 / 负责人 / 截止 / 进展 / 展开进展记录）；新建 / 编辑会议、删除；添加待办（批量成员）、维护待办、快捷关闭、删除待办；管理员 / 创建者可管理；一键导出 Excel / Word |
+| `components/MeetingFormModal.tsx` | 新建 / 编辑会议纪要表单（主题、类型、日期、部门、科室、项目、地点、参会人员、内容、决议） |
+| `components/MeetingTodoCreateModal.tsx` | 添加会议待办：按关键词 / 部门 / 科室 / 项目筛选启用成员，多选 / 全选当前筛选后为每人生成待办 |
+| `components/MeetingTodoEditModal.tsx` | 维护待办：编辑标题 / 说明 / 截止日期 / 状态 / 进展说明；创建者或管理员可改派负责人；保存内容并记录进展 |
+| `components/MeetingTodoBoard.tsx` | 敏捷看板独立「会议纪要与待办」看板：本人待办卡片（可维护、进展、逾期高亮、进展记录）、直接下属（N+1）/ 间接下属（N+2）待办分组、相关会议纪要卡片 |
+| `components/UserFormModal.tsx` | 成员新增 / 编辑：用户名、姓名、部门、科室、角色、N+1 直接领导、N+2 间接领导（远程模糊选择）、初始 / 状态；编辑时含启用开关 |
 | `pages/GuidePage.tsx` | 使用说明：快速入门四步、角色与权限、核心工作流流程图（HTML/CSS 流程节点）、任务状态迁移图（SVG 状态机 + 允许流转清单）、9 个功能模块说明、常见问题 |
 | `pages/ContactPage.tsx` | 开发者卡片（姓名、邮箱 mailto、复制邮箱）与系统简介 |
 | `components/PreferencesControls.tsx` | `ThemeSwitcher`（3 个色块按钮，`aria-label="切换皮肤：{皮肤}"`）、`LanguageSwitcher`（EN/中文）、`PreferenceControls` |
@@ -454,13 +528,14 @@ Provider 顺序：`QueryClientProvider > PreferencesProvider > ToastProvider > A
 | `['system','contact']` | 联系我们 / 登录页 | 联系信息保存后失效 |
 | `['projects','all']` / `['projects','active']` | 项目筛选 / 任务表单 / 负荷成员筛选 | 系统配置保存项目后失效 `['projects']` 与 `['config','projects']` |
 | `['load','groups']`、`['load','group',id]`、`['load','overview',params]`、`['load','member-search',filters]` | 负荷管理 / 分组成员弹窗 | 分组或成员变更后失效 groups / overview / group；删除分组后清空 groupId 并移除 inactive overview 缓存 |
+| `['meetings','list',{page,...filters}]`、`['meetings','todo-board',userId]`、`['meetings','member-search',filters]` | 会议纪要 / 看板待办看板 / 添加待办弹窗 | 会议、待办、状态变更后 invalidate `['meetings']`；重命名领导 / 批量成员后同样失效 |
 
 列表筛选均使用 `placeholderData: keepPreviousData`，筛选变化自动把 `page` 重置为 1。`UserPicker` 仅在 `open` 时发请求；`useDebouncedValue` 防抖 250–300ms。
 
 ### 9.4 状态机 / 日期 / 图表前端实现
 
 - `lib/taskFlow.ts`：`STATUS_ORDER`、`ALLOWED_TRANSITIONS`、`canTransition`、`transitionLabel`、`statusLabel`、`roleLabel`、`invalidTransitionMessage`、`canManageTask`；所有文案走 `translate()`，与服务端状态机保持镜像（服务端仍为权威）。
-- `lib/date.ts`：`formatDateCN/formatShortDate/formatDateTime/formatTime/formatPeriodLabel` 跟随当前语言；`buildDefaultSummaryRange`（日 14 天 / 周 8 周 / 月 6 个月）、`buildDefaultTrendRange`（日 30 / 周 12 周 / 月 12 月 / 年 5 年）、`buildDefaultReportRange`（日&自由 30 / 月 12 / 年 5）、`buildDefaultLoadRange`（日 14 天 / 月 6 个月 / 季 4 季度 / 年 3 年 / 任意 30 天）与 `loadRangeLimitDays`（年 1825 / 其他 366）；`formatPeriodLabel` 支持 quarter 与跨日 custom；`formatBlockedDuration`、`dueLabel`、`hourDiffLabel`。`lib/project.ts` 提供 `formatProjectLabel`（客户 · 代号 · 编号）与 `formatProjectShort`（客户 · 代号）。
+- `lib/date.ts`：`formatDateCN/formatShortDate/formatDateTime/formatTime/formatPeriodLabel` 跟随当前语言；`buildDefaultSummaryRange`（日 14 天 / 周 8 周 / 月 6 个月）、`buildDefaultTrendRange`（日 30 / 周 12 周 / 月 12 月 / 年 5 年）、`buildDefaultReportRange`（日&自由 30 / 月 12 / 年 5）、`buildDefaultLoadRange`（日 14 天 / 月 6 个月 / 季 4 季度 / 年 3 年 / 任意 30 天）与 `loadRangeLimitDays`（年 1825 / 其他 366）；`formatPeriodLabel` 支持 quarter 与跨日 custom；`formatBlockedDuration`、`dueLabel`、`hourDiffLabel`。`lib/project.ts` 提供 `formatProjectLabel`（客户 · 代号 · 编号）与 `formatProjectShort`（客户 · 代号）。`lib/meeting.ts` 提供会议类型 / 待办状态中英文标签（`meetingTypeLabel`、`todoStatusLabel`、`todoStatusTone`）。会议纪要沿用负荷的 `buildDefaultLoadRange` 作为默认时间范围，范围上限 3660 天（约 10 年）。
 - 趋势图/柱状图使用 `useI18n()` 读取语言；周期标签由 `formatPeriodLabel(startDate,endDate,granularity,locale)` 生成（后端 `bucket.label` 仅作为兜底）。
 - 看板拖拽使用 `@dnd-kit` `pointerWithin`、`autoScroll={false}`、`PointerSensor distance 6`；`applyOptimisticTransition` 做乐观更新并在失败时回滚/失效。
 
@@ -470,18 +545,19 @@ Provider 顺序：`QueryClientProvider > PreferencesProvider > ToastProvider > A
 - `styles/new-features.css`：第二轮新增组件样式（偏好控件、粘性看板标题 `.board-sticky-head`、UserPicker 下拉、任务高级查询面板、趋势图 SVG、密码弹窗、系统配置、系统报表、联系我们、响应式断点 1180/980/680）。SVG 图表颜色固定计划 `#b45309`、实际 `#00897b`（已校验色盲区分度，皮肤切换不改图表主色）。
 - 布局：`layout.css`（侧栏 250px / ≤1240px 228px / ≤980px 顶部横向导航；`.brand-name` 字号收窄以容纳新品牌名）；`components.css`（按钮/表单/徽标/弹窗/Toast/表格/时间线）；`pages.css`（登录海报、看板账本/看板列/卡片、任务/工时/汇总/成员页）。
 - 偏好持久化：`localStorage['rdcenter.theme']` ∈ `pine|ocean|sunset`；`localStorage['rdcenter.locale']` ∈ `zh|en`；`PreferencesProvider` 设置 `document.documentElement.dataset.theme` 与 `lang`。
-- i18n：`t('中文原文（可带 {placeholder}）', vars)`；`en.ts` 以中文原文为 key 映射英文，未命中回退中文；第三轮完成后 `en.ts` 约 900 个 key 全覆盖（含 GuidePage 动态数据数组文案、项目、负荷管理与使用说明全部界面文案），**新增任何 `t('...')` 文案必须同步补充 `en.ts`**。`localizeError(locale, code, status, fallback)` 将后端错误码映射英文；中文直接显示服务端消息。动态 key（如角色/状态/趋势粒度/演示角色）也需在 `en.ts` 中收录。
+- i18n：`t('中文原文（可带 {placeholder}）', vars)`；`en.ts` 以中文原文为 key 映射英文，未命中回退中文；第四轮完成后 `en.ts` 共约 1146 个 key 全覆盖（含会议纪要、待办看板、成员领导与批量操作、各模块高级查询以及 GuidePage 动态数据数组文案），**新增任何 `t('...')` 文案必须同步补充 `en.ts`**；`src/styles/round4.css` 存放本轮增量样式并在 `main.tsx` 中晚于 `new-features.css` 引入。`localizeError(locale, code, status, fallback)` 将后端错误码映射英文；中文直接显示服务端消息。动态 key（如角色/状态/趋势粒度/演示角色）也需在 `en.ts` 中收录。
 
 ### 9.6 端到端脚本（`e2e/smoke.mjs`）
 
 - 前置：MySQL 运行；API Development 在 `:5080` 且为全新演示数据；Vite 在 `:5173`。命令：`cd frontend && node e2e/smoke.mjs`；环境变量 `BASE_URL`（默认 `http://localhost:5173`）、`API_BASE`（默认 `http://localhost:5080`，用于 Node 端校验登录状态避免浏览器 console 401）、`CHROME_PATH`（默认 `D:/TOOLS/chrome-win/chrome.exe`）。
 - 覆盖链路（第三轮更新）：登录页首次默认管理员提示（admin / Demo@123）/品牌/皮肤/语言/联系方式 → 敏捷看板粘性标题滚动验证 → 个人趋势四粒度 → 非法拖拽拦截 → 开始处理 → 阻塞弹窗 → 详情时间线与解除阻塞 → 快捷记工时 → 任务管理模糊/高级查询 → 新建任务并选择所属项目（校验项目列显示客户/代号/编号）→ 工时日志填报、项目显示与模糊查询 → 日/周汇总与数据表 → 管理员成员管理搜索、新增带科室成员 `e2epwd`、复位临时密码、指定新密码 → 弹窗内远程模糊人员选择器 → 系统配置（部门/科室/**项目管理：查看 4 个演示项目并新增 E2E 项目**/联系信息/角色说明）→ 系统报表（按科室/按成员/**按项目**明细、粒度、Excel 8 表与 PDF 真实下载）→ 联系我们 → **使用说明（状态机 SVG 与流转清单）** → **负荷管理（全员 16 人对比、负荷看板、按季/按年/任意时段/按日切换、新建分组→筛选并批量添加何博文→删除分组）** → 三套皮肤 → 中英文切换（Agile Board / Task Management / Load Management / User Guide）。
 - 测试会向演示库写入任务/工时/成员 `e2epwd`；需要干净环境时先 `scripts/reset-demo-data.sql` 并重启 API。浏览器 `console.error` / `pageerror` 任一非空则失败。
-- 截图（39 张）输出到 `docs/screenshots/`：`01-login.png` … `33-english-reports.png`、`34-system-config-projects.png`、`35-project-modal.png`、`36-guide.png`、`37-load-compare.png`、`38-load-board.png`、`39-load-group.png`。
+- 截图（45 张）输出到 `docs/screenshots/`：`01-login.png` … `39-load-group.png`、`40-board-meeting-todo.png`、`41-worklogs-advanced.png`、`42-meetings.png`、`43-meeting-created.png`、`44-team-batch.png`、`45-config-batch.png`。
+- 第四轮新增 `e2e/round4.mjs`：覆盖敏捷看板独立会议纪要与待办看板（本人维护进展 / 切换领导查看下属待办）、工时日志 / 工时汇总 / 负荷管理 / 系统报表高级查询面板、会议纪要新建 / 添加待办（筛选成员）/ 维护关闭 / 导出 Excel 与 Word（真实下载校验扩展名与大小）、成员管理 N+1/N+2 领导列 / 高级查询 / 全选筛选结果 / 批量修改（清空领导）/ 批量保存、系统配置搜索 / 全选查询结果 / 批量设置排序、英文导航 `Meeting Minutes`；在干净演示数据上运行通过。
 
 ## 10. 测试与验证地图
 
-### 10.1 后端（`backend/tests/RdCenter.Tests`，89 通过：57 单元 + 32 集成）
+### 10.1 后端（`backend/tests/RdCenter.Tests`，93 通过：57 单元 + 36 集成）
 
 - Unit：`PasswordHasherTests`、`TaskStatusesTests`、`WorkloadCalculatorTests`（哈希、状态机、计划工时公式/边界/工作日/逾期/已完成）、`LoadLevelsTests`（9 个用例：阈值 8.99/9/10/10.01/13/13.01/60 与等级排序）。
 - Integration（真实 MySQL `rd_center_tasks_test`，`TestInfrastructure` 每次重置表并建基线部门/科室/用户；`BaselineSeed` 含 `DeptDevId/DeptQaId/SectionDevId/SectionQaId/AdminId/ManagerId/AliceId/BobId/Manager2Id/GraceId`）：
@@ -497,6 +573,7 @@ Provider 顺序：`QueryClientProvider > PreferencesProvider > ToastProvider > A
   - `TrendAndReportTests`（2）：个人趋势 day/week/month/year 与校验；系统报表全部筛选、月/年/custom、Excel 中英文（ClosedXML 读回工作表与内容）、PDF 中英文（文件头与大小）、错误码。
   - `InitialHintTests`（2）：首次登录默认密码提示（Demo@123 / Admin@123）与改密后消失；非管理员不计入提示。
   - `ProjectAndLoadTests`（4）：项目管理员配置/唯一性/公开选项/停用与任务关联/工时项目过滤；负荷分组 CRUD、批量成员与创建者/管理员权限；负荷日阈值（60/14 danger、12/11 warning、10/9 normal、8/4 under）、任务数、分页粒度、默认排序、分组 / 项目 / 科室筛选与错误码；系统报表项目筛选、按项目统计与 Excel/PDF 项目列导出。
+  - `Round4Tests`（4）：N+1/N+2 领导设置 / 不能是自己 / 按领导筛选 / search-ids 权限 / 批量修改（含 selectAll 按筛选）/ 批量停用后不能登录 / 管理员保护；部门 / 科室 / 项目配置批量启停与排序、启用成员保护与参数校验；会议纪要创建携带多负责人待办 / 筛选仅返回匹配待办 / 本人与直接间接下属待办看板 / 负责人更新状态与进展 / 越权 403 / 关闭锁定与创建者重开 / 追加团队待办 / 校验错误 / Excel 四工作表与 Word docx 读回 / 删除权限与级联；工时日志、工时汇总、负荷管理、系统报表高级查询与看板概览领导字段。
 
 ### 10.2 前端单测（`frontend/src/**/*.test.*`，7 文件 39 通过）
 
@@ -521,11 +598,20 @@ Provider 顺序：`QueryClientProvider > PreferencesProvider > ToastProvider > A
 | 科室必填与部门匹配、部门/科室停用保护 | `AuthAndUsersTests`、`ConfigAndContactTests` |
 | 高级/模糊查询参数与范围校验 | `AdvancedSearchTests` |
 | 趋势 / 报表归集口径、范围上限与 Excel/PDF 内容 | `TrendAndReportTests`、`date.test.ts`、`TrendChart.test.tsx` |
-| 翻译 key 完整与错误码英文映射 | `i18n.test.ts` + E2E 英文界面断言 |
+| 翻译 key 完整与错误码英文映射 | `i18n.test.ts` + E2E 英文界面断言（含 Meeting Minutes） |
+| 会议纪要 / 待办权限、关闭锁定与 Excel/Word 导出 | `Round4Tests.Meetings_CrudTodos_BoardPermissions_AndExcelWordExport` + `round4.mjs` 下载断言 |
+| N+1/N+2 领导、批量修改与管理员保护 | `Round4Tests.Leaders_AndBatchMemberUpdate_WithFiltersAndGuards` + `round4.mjs` 成员批量段 |
+| 配置批量操作与启用成员保护 | `Round4Tests.ConfigBatch_UpdatesActiveAndSort_WithActiveUserGuards` + `round4.mjs` 系统配置段 |
+| 高级查询跨模块一致性 | `Round4Tests.AdvancedFilters_...` + `round4.mjs` 高级查询段 |
 | 项目配置唯一性与任务/报表关联显示 | `ProjectAndLoadTests`、`project.test.ts` + E2E 项目选择/项目列/按项目报表 |
 | 负荷阈值、分组批量成员、粒度与自动排序 | `LoadLevelsTests`、`ProjectAndLoadTests`、`date.test.ts` + E2E 负荷管理段 |
 
 ### 10.4 验证命令速查
+
+- 端到端（另需 API:5080 Development + Vite:5173 + 干净演示库）：`cd frontend && node e2e/smoke.mjs`、`node e2e/round4.mjs`
+- 构建安装包：`powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1`（或手动 `dotnet publish -c Release -r win-x64 --self-contained true -o dist/installer-app` + `D:\TOOLS\InnoSetup6\ISCC.exe installer\RdCenterTaskManagement.iss`）
+- 安全说明：安装脚本需要管理员权限创建 Windows 服务、防火墙规则与数据库账号；自动化环境应避免静默执行提权安装，改为管理员交互运行或使用测试机验证。
+
 
 ```bash
 # 后端测试（需本地 MySQL 运行 + rd_center_tasks_test 已初始化 + log_bin_trust_function_creators=1）
@@ -611,6 +697,22 @@ cd backend && dotnet publish src/RdCenter.Api/RdCenter.Api.csproj -c Release -o 
 - 调部门 / 科室：`UserService.UpdateAsync` 事务内用 `ExecuteUpdate` 同步 `tasks / task_status_history / work_logs / board_snapshots` 的 `department_id + section_id`；提交后刷新快照并失效缓存。修改 `section_id` 时同时更新 `department_id` 为新科室所属部门。
 - 部门 / 科室停用保护：存在启用成员时 409；UI 需展示内联错误（`getErrorMessage` 本地化）。
 
+### 11.13 修改会议纪要 / 待办规则
+
+- 入口：`MeetingService`（权限与状态）、`MeetingDtos`（前后端字段同步）、`MeetingExportService`（Excel / Word 列与排版）、`Requirements: tests/RdCenter.Tests/Integration/Round4Tests.cs`、`frontend/src/pages/MeetingsPage.tsx` + `MeetingTodoBoard.tsx`。
+- 新增状态时同步：`Domain/MeetingStatuses.cs`、`lib/meeting.ts` 标签、`i18n/en.ts`、Excel/Word 导出映射与前端状态选择器、CSS `.todo-status-pill`。
+
+### 11.14 调整领导关系 / 批量操作
+
+- 领导字段在 `User` / `AppDbContext`（两个自引用一多关系必须显式 `WithMany(u => u.DirectReports)` / `IndirectReports`，否则 EF 可能误判一对一生成唯一索引）；`UserService` 批量修改、`UserFormModal` / `TeamPage`。
+- 新增可批量修改的成员属性时：`UserBatchChanges` DTO → `UserService.BatchUpdateAsync` 校验 / 快照同步 → `TeamPage` 批量弹窗 → `Round4Tests` 增加保护用例。
+
+### 11.15 构建 Windows 安装包
+
+- 修改安装逻辑：`installer/install-service.ps1`（建库账号 / 配置 / 服务 / 防火墙 / 健康检查）与 `installer/RdCenterTaskManagement.iss`（向导页、参数解析、JSON 配置、停旧服务、卸载脚本）；修改后先做 PowerShell 语法解析再 `ISCC` 编译。
+- 安装包内载荷为自包含 win-x64 发布（`dist/installer-app`），修改后端或前端后必须重新执行 `scripts\build-installer.ps1` 再分发。
+- 勿在自动化环境中未经确认地静默执行安装程序（会注册自启动服务、写防火墙、创建数据库账号）；应在管理员交互环境中验证安装 / 卸载。
+
 ## 12. 设计决策记录（为什么这样选）
 
 | 决策 | 选择 | 理由 |
@@ -630,6 +732,11 @@ cd backend && dotnet publish src/RdCenter.Api/RdCenter.Api.csproj -c Release -o 
 | 负荷分组 | 共享分组（创建者或管理员维护，成员可查看），任意登录用户可建组并批量筛选添加成员 | 支持科室、项目组、部门或临时攻坚组等任意视角，不引入复杂组织权限 |
 | 负荷计划口径 | 复用 `WorkloadCalculator.DailyPlannedHours` 逐日计算，月/季/年/任意时段按区间日均工时判定颜色 | 与敏捷看板计划口径一致，避免第二套计划公式；日均阈值对长周期仍然合理 |
 | 负荷与看板分离 | 负荷管理单独 API 与页面，不写入 `board_snapshots`，按范围和成员实时计算（≤366 天 / 按年 ≤1825 天） | 负荷需要任意分组与多粒度，物化快照难以覆盖；限制范围保证性能 |
+| 领导关系建模 | 自引用 `users` 两列（N+1 / N+2）并显式配置 `WithMany(DirectReports/IndirectReports)` | 满足按人汇报链与领导可见下属待办；避免 EF 误判一对一唯一索引（曾在测试中暴露并修正） |
+| 会议待办看板 | 独立接口 `/api/meetings/todo-board/{userId}` 按当前查看者实时计算 `own/直接下属/间接下属 + 相关会议纪要`，不写入 `board_snapshots` | 待办需要按人 + 下属聚合与权限计算，实时查询规模小；与任务快照解耦 |
+| 成员批量修改作用域 | 支持 `ids` 与 `selectAll + 当前筛选`；前端另提供 `search-ids` 支持反选 | 满足“针对查询出来的条目批量选择和反选”；避免分页遗漏；批次数量以管理员操作范围可控为前提 |
+| 会议纪要导出 | Excel 使用 ClosedXML（4 表），Word 使用 OpenXML 手工构建 .docx（不引入额外文档库） | ClosedXML 已依赖 OpenXML；满足 Excel 与 Word 双格式且无新增原生依赖 |
+| Windows 安装包 | Inno Setup + 自包含 win-x64 + PowerShell 初始化脚本 + Windows 服务宿主 | 目标服务器无需安装 .NET；向导收集 MySQL / 管理员 / 端口后一键完成建库、服务、防火墙与健康检查，支持静默参数 |
 
 ## 13. 已知边界、技术债与后续路线
 
@@ -644,7 +751,7 @@ cd backend && dotnet publish src/RdCenter.Api/RdCenter.Api.csproj -c Release -o 
 1. **报表聚合扩展性**：当前按筛选范围内任务/工时明细 + 分组聚合，时间范围大（按年 5 年、全员）时响应变慢；数据量到百万级后需预聚合或只读副本。负荷管理同样按用户逐日计算计划工时，全员 + 5 年范围在 2000 人规模下开销较大，后续可缓存或按分组预计算。
 2. **PDF 字体依赖**：依赖服务器字体文件；Linux 容器化时需额外提供字体并调整 `ChineseFontResolver` 路径。
 3. **看板后台任务单实例假设**：多实例部署需确保只有 1 个实例开启后台刷新（文档已注明，尚未做分布式锁）。
-4. **无审计日志**：状态流转有历史；成员管理、登录、权限变更、密码复位未单独审计（规模化合规时补充）。
+### 技术债 / 风险清单（按优先级）无审计日志**：状态流转有历史；成员管理、登录、权限变更、密码复位未单独审计（规模化合规时补充）。
 5. **前端 bundle 约 578KB**：可做路由级代码分割（React.lazy）降低首屏体积，当前未做。
 6. **看板/汇总/报表的全员可见口径**：登录用户均可查看全员数据（第一轮既定口径）；若需部门隔离需在服务层加范围过滤。
 7. **Excel/PDF 导出为同步请求**：超大范围为长请求；后续可改为后台任务下载。
@@ -663,27 +770,30 @@ cd backend && dotnet publish src/RdCenter.Api/RdCenter.Api.csproj -c Release -o 
 - **前端**：新品牌「研发中心北辰管理系统」；三套皮肤（松墨/海盐/暖砂）与中英文切换；登录页偏好控件与联系方式；看板粘性顶部标题与 `PersonTrendPanel`/`TrendChart`；任务页模糊 + 高级查询 + `UserPicker` + 科室列；工时日志模糊/成员/部门/科室筛选；汇总页 `UserPicker` 与本地化标签；成员管理（服务端搜索分页、科室、`PasswordResetModal`、`UserFormModal` 科室联动）；系统配置四分区；系统报表页（筛选/图表/明细/Excel & PDF 导出）；联系我们；`en.ts` 600 条映射；样式 `styles/new-features.css` 与主题变量；单测 36；E2E 重写为 33 张截图。
 - **脚本/文档**：`reset-demo-data.sql` 清空 `sections/system_settings`；README / DEPLOYMENT / 本地图更新；`docs/screenshots` 重新拍摄 33 张。
 
-### 验证记录（第三轮完成时全部通过）
+### 验证记录（第四轮完成时）
 
-- 后端：`dotnet test backend/RdCenter.sln` → **89 通过 / 0 失败**（57 单元 + 32 集成，真实 MySQL；含项目、负荷、报告项目导出、Excel/PDF 读回、首次登录提示）。
-- 前端：`npm run typecheck` 通过；`npm test` → **39 通过 / 0 失败**（7 文件）；`npm run build` 通过（JS 约 678 KB / gzip 204 KB；CSS 约 106 KB / gzip 19 KB）。
-- 端到端：`node e2e/smoke.mjs` → **SMOKE PASSED**（无浏览器控制台错误，39 张截图输出；覆盖项目配置与任务/报表关联、使用说明、负荷管理分组与看板、中英文切换等）。
-- 开发库：重置后由 `DemoDataSeeder` 灌入 4 部门 / 10 科室 / 4 客户项目 / 2 负荷分组 / 15 成员 / 36 任务 / 28 条工时 / 2 条系统设置。
-- 发布：`dist/publish` 与 `dist/rd-center-task-management.zip` 重建并通过 Production 单站点冒烟（§10.4）。
+- 后端：`dotnet test backend/RdCenter.sln` → **93 通过 / 0 失败**（57 单元 + 36 集成，真实 MySQL；含 Round4Tests 4 个集成用例）。
+- 前端：`npm run typecheck` 通过；`npm test` → **39 通过 / 0 失败**（7 文件）；`npm run build` 通过。
+- 端到端：`node e2e/smoke.mjs` → **SMOKE PASSED**（无浏览器控制台错误）；`node e2e/round4.mjs` → **ROUND4 SMOKE PASSED**（无浏览器控制台错误，Excel / Word 真实下载，45 张截图输出）。
+- 开发库：重置后由 `DemoDataSeeder` 灌入 4 部门 / 10 科室 / 4 客户项目 / 2 负荷分组 / 15 成员（含 N+1/N+2 领导）/ 36 任务 / 28 条工时 / 4 会议纪要 / 10 待办。
+- 发布：`dist/publish` 与 zip 重建并通过 Production 单站点冒烟；自包含安装载荷 `dist/installer-app` 通过 Production 冒烟。
+- 安装包：`dist/RdCenterTaskManagement-Setup-1.0.0.exe` 编译成功（约 48 MB）；`install-service.ps1` / `uninstall-service.ps1` 通过 PowerShell 语法解析；**未在本机执行实际安装向导**（自动化环境安全策略禁止执行带提权、服务、防火墙与 ExecutionPolicy 绕过动作的安装程序），需管理员手动验证安装 / 卸载。
 
 ### 本轮产出的关键文档
 
-- `README.md`：能力总览、演示账号、验证结果与设计口径。
+- `README.md`：能力总览、演示账号、安装包说明、验证结果与设计口径。
 - `docs/DEVELOPMENT_MAP.md`：本文件。
-- `docs/DEPLOYMENT.md`：部署手册（含中文字体、升级回填、新接口冒烟）。
-- `docs/screenshots/01-login.png` … `39-load-group.png`（39 张）。
+- `docs/DEPLOYMENT.md`：部署手册（IIS + Windows 安装包）。
+- `installer/README-INSTALL.txt`：安装向导、静默安装与运维说明。
+- `docs/screenshots/01-login.png` … `45-config-batch.png`（45 张）。
 
 ## 15. 维护约定
 
 - 任何行为变化必须同时更新：服务/组件 + 对应测试（后端集成测试或前端单测）+ 本文件相关章节；影响部署/配置时更新 `DEPLOYMENT.md` 与 `README.md`。
 - 不得把看板聚合逻辑写进前端组件，不得让 GET 接口实时全表聚合 `tasks/work_logs`（除趋势/报表按范围查询外）。
 - 不得绕过 `work_logs` 直接修改 `tasks.actual_hours`；不得在应用层保存会话或上传文件到本地磁盘。
-- 一级功能模块命名保持四字对齐（当前：敏捷看板、任务管理、工时日志、工时汇总、负荷管理、系统报表、成员管理、系统配置、使用说明、联系我们）；新增模块也沿用四字命名。
+- 一级功能模块命名保持四字对齐（当前：敏捷看板、会议纪要、任务管理、工时日志、工时汇总、负荷管理、系统报表、成员管理、系统配置、使用说明、联系我们）；新增模块也沿用四字命名。
+- 新增带 `department_id` 的业务表（会议 / 待办 / 进展均遵循）；会议纪要等全局可读数据的权限在服务层按创建者 / 负责人 / 管理员判定，前端按钮按接口返回的 `canEdit/canClose/canReassign` 显示。
 - 新增 `t('...')` 必须补 `en.ts`；新增颜色/皮肤必须走 CSS 变量；新增业务表必须带 `department_id` 并冗余 `section_id`（如需按科室统计）；全局配置/跨部门协作表（如 `projects`、`load_groups`）需说明其全局性例外。
 - 项目信息在任务、看板、工时、负荷与报表新增字段时需同步关联展示；负荷阈值（<9 / >10 / >13）集中在 `LoadLevels` 前后端保持一致（前端显示后端返回的等级，不重复计算阈值）。
 - 提交前跑：`dotnet test`、`npm run typecheck && npm test && npm run build`；涉及交互/新功能时重置演示数据跑 E2E 并更新截图。

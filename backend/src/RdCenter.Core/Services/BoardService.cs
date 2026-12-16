@@ -252,6 +252,8 @@ public sealed class BoardService
                 UserRole = u.Role,
                 DepartmentName = d.Name,
                 SectionName = section != null ? section.Name : null,
+                DirectLeaderId = u.DirectLeaderId,
+                IndirectLeaderId = u.IndirectLeaderId,
             }
         ).ToListAsync(ct);
 
@@ -278,7 +280,8 @@ public sealed class BoardService
                 r.s.SectionId, r.SectionName,
                 r.s.PlannedHours, r.s.ActualHours, data.Week.PlannedHours, data.Week.ActualHours,
                 data.Counts.Active, data.Counts.Blocked, blocked,
-                DateTime.SpecifyKind(r.s.GeneratedAt, DateTimeKind.Utc)));
+                DateTime.SpecifyKind(r.s.GeneratedAt, DateTimeKind.Utc),
+                r.DirectLeaderId, r.IndirectLeaderId));
         }
 
         return new BoardOverviewResponse(day, items);

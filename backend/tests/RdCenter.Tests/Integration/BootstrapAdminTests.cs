@@ -30,6 +30,9 @@ public class BootstrapAdminTests : IntegrationTestBase
         // 清空为全新生产库
         await WithDbAsync(async db =>
         {
+            await db.MeetingTodoLogs.ExecuteDeleteAsync();
+            await db.MeetingTodos.ExecuteDeleteAsync();
+            await db.MeetingMinutes.ExecuteDeleteAsync();
             await db.TaskStatusHistories.ExecuteDeleteAsync();
             await db.WorkLogs.ExecuteDeleteAsync();
             await db.BoardSnapshots.ExecuteDeleteAsync();
@@ -100,6 +103,9 @@ public class BootstrapAdminTests : IntegrationTestBase
     {
         await WithDbAsync(async db =>
         {
+            await db.MeetingTodoLogs.ExecuteDeleteAsync();
+            await db.MeetingTodos.ExecuteDeleteAsync();
+            await db.MeetingMinutes.ExecuteDeleteAsync();
             await db.TaskStatusHistories.ExecuteDeleteAsync();
             await db.WorkLogs.ExecuteDeleteAsync();
             await db.BoardSnapshots.ExecuteDeleteAsync();

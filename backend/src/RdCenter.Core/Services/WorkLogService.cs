@@ -45,6 +45,28 @@ public sealed class WorkLogService
         if (q.ProjectId.HasValue) query = query.Where(w => w.Task != null && w.Task.ProjectId == q.ProjectId.Value);
         if (q.From.HasValue) query = query.Where(w => w.LogDate >= q.From.Value);
         if (q.To.HasValue) query = query.Where(w => w.LogDate <= q.To.Value);
+        if (q.HoursMin.HasValue || q.HoursMax.HasValue)
+        {
+            var min = q.HoursMin ?? 0m;
+            var max = q.HoursMax ?? 24m;
+            if (min < 0 || max < 0 || min > 24 || max > 24)
+                throw AppException.BadRequest("VALIDATION_ERROR", "工时筛选范围需在 0 到 24 小时之间。");
+            if (min > max) throw AppException.BadRequest("INVALID_HOURS_RANGE", "最小工时不能大于最大工时。");
+            if (q.HoursMin.HasValue) query = query.Where(w => w.Hours >= min);
+            if (q.HoursMax.HasValue) query = query.Where(w => w.Hours <= max);
+        }
+        if (!string.IsNullOrWhiteSpace(q.UserKeyword))
+        {
+            var term = q.UserKeyword.Trim();
+            if (term.Length > 64) term = term[..64];
+            query = query.Where(w => w.User != null && (w.User.Name.Contains(term) || w.User.Username.Contains(term)));
+        }
+        if (!string.IsNullOrWhiteSpace(q.DepartmentKeyword))
+        {
+            var term = q.DepartmentKeyword.Trim();
+            if (term.Length > 64) term = term[..64];
+            query = query.Where(w => w.Department != null && w.Department.Name.Contains(term));
+        }
 
         if (!string.IsNullOrWhiteSpace(q.Keyword))
         {

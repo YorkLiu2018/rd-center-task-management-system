@@ -10,6 +10,17 @@ public sealed record DepartmentAdminDto(
 
 public sealed record SaveDepartmentRequest(string? Name, int SortOrder, bool Active);
 
+public sealed record BatchDepartmentChanges(bool SetActive = false, bool? Active = null, bool SetSortOrder = false, int? SortOrder = null);
+public sealed record BatchDepartmentUpdateRequest(IReadOnlyList<long>? Ids, BatchDepartmentChanges? Changes);
+
+public sealed record BatchSectionChanges(
+    bool SetActive = false, bool? Active = null,
+    bool SetSortOrder = false, int? SortOrder = null);
+public sealed record BatchSectionUpdateRequest(IReadOnlyList<long>? Ids, BatchSectionChanges? Changes);
+
+public sealed record BatchProjectChanges(bool SetActive = false, bool? Active = null, bool SetSortOrder = false, int? SortOrder = null);
+public sealed record BatchProjectUpdateRequest(IReadOnlyList<long>? Ids, BatchProjectChanges? Changes);
+
 public sealed record SectionAdminDto(
     long Id,
     long DepartmentId,

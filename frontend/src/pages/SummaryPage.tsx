@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { AlertCircle, BarChart3, CalendarRange, Clock3, Info, Table2, UsersRound } from 'lucide-react';
+import { AlertCircle, BarChart3, CalendarRange, ChevronDown, ChevronUp, Clock3, Info, SlidersHorizontal, Table2, UsersRound, X } from 'lucide-react';
 import { getErrorMessage } from '../api/client';
-import { departmentsApi, summariesApi } from '../api/endpoints';
+import { departmentsApi, projectsApi, summariesApi } from '../api/endpoints';
 import type { Granularity, UserOption } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
 import { HoursBarChart } from '../components/HoursBarChart';
-import { Avatar, EmptyState, ErrorPane, LoadingPane, PageHeader } from '../components/ui';
+import { Avatar, Button, EmptyState, ErrorPane, LoadingPane, PageHeader } from '../components/ui';
 import { UserPicker } from '../components/UserPicker';
 import {
   buildDefaultSummaryRange,
@@ -15,6 +15,7 @@ import {
   formatPeriodLabel,
   todayStr,
 } from '../lib/date';
+import { formatProjectLabel } from '../lib/project';
 import { useI18n } from '../preferences/PreferencesContext';
 
 export function SummaryPage() {
@@ -33,6 +34,11 @@ export function SummaryPage() {
   const [departmentId, setDepartmentId] = useState<number | ''>('');
   const [selectedUser, setSelectedUser] = useState<UserOption | null>(null);
   const [view, setView] = useState<'chart' | 'table'>('chart');
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [sectionId, setSectionId] = useState<number | ''>('');
+  const [projectId, setProjectId] = useState<number | ''>('');
+  const [userKeyword, setUserKeyword] = useState('');
+  const [departmentKeyword, setDepartmentKeyword] = useState('');
 
   const userId = selectedUser?.id ?? '';
 
@@ -42,6 +48,31 @@ export function SummaryPage() {
     staleTime: 300_000,
   });
   const departments = departmentsQuery.data ?? [];
+  const sectionsQuery = useQuery({
+    queryKey: ['sections', departmentId || 'all'],
+    queryFn: () => departmentsApi.sections(departmentId || undefined),
+    staleTime: 120_000,
+  });
+  const sections = sectionsQuery.data ?? [];
+  const projectsQuery = useQuery({
+    queryKey: ['projects', 'all'],
+    queryFn: () => projectsApi.list(true),
+    staleTime: 120_000,
+  });
+  const projects = projectsQuery.data ?? [];
+
+  const advancedCount =
+    (sectionId !== '' ? 1 : 0) +
+    (projectId !== '' ? 1 : 0) +
+    (userKeyword.trim() ? 1 : 0) +
+    (departmentKeyword.trim() ? 1 : 0);
+
+  const clearAdvanced = () => {
+    setSectionId('');
+    setProjectId('');
+    setUserKeyword('');
+    setDepartmentKeyword('');
+  };
 
   const rangeError = useMemo(() => {
     if (!from || !to) return t('请选择开始日期和结束日期。');
@@ -51,8 +82,19 @@ export function SummaryPage() {
   }, [from, to, t]);
 
   const summaryQuery = useQuery({
-    queryKey: ['summaries', 'work-hours', { granularity, from, to, departmentId, userId }],
-    queryFn: () => summariesApi.workHours({ granularity, from, to, departmentId, userId }),
+    queryKey: ['summaries', 'work-hours', { granularity, from, to, departmentId, userId, sectionId, projectId, userKeyword, departmentKeyword }],
+    queryFn: () =>
+      summariesApi.workHours({
+        granularity,
+        from,
+        to,
+        departmentId,
+        userId,
+        sectionId,
+        projectId,
+        userKeyword: userKeyword.trim() || undefined,
+        departmentKeyword: departmentKeyword.trim() || undefined,
+      }),
     enabled: !rangeError,
     placeholderData: keepPreviousData,
   });
@@ -69,6 +111,7 @@ export function SummaryPage() {
   const handleDepartment = (value: string) => {
     const nextDept = value ? Number(value) : '';
     setDepartmentId(nextDept);
+    setSectionId('');
     if (selectedUser && nextDept !== '' && selectedUser.departmentId !== nextDept) setSelectedUser(null);
   };
 
@@ -151,8 +194,91 @@ export function SummaryPage() {
           departmentId={departmentId || undefined}
           allowClear
         />
+        <Button
+          variant={advancedOpen ? 'primary' : 'secondary'}
+          size="sm"
+          icon={<SlidersHorizontal size={14} />}
+          onClick={() => setAdvancedOpen((open) => !open)}
+          aria-expanded={advancedOpen}
+        >
+          {t('高级查询')}
+          {advancedCount > 0 && <span className="advanced-count">{advancedCount}</span>}
+          {advancedOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+        </Button>
         <span className="filter-count">{activeHint}</span>
       </div>
+
+      {advancedOpen && (
+        <div className="advanced-panel" aria-label={t('工时汇总高级查询条件')}>
+          <div className="advanced-panel-head">
+            <p className="advanced-panel-title">
+              <SlidersHorizontal size={14} aria-hidden="true" />
+              {t('高级查询与模糊匹配')}
+            </p>
+            <Button variant="ghost" size="sm" onClick={clearAdvanced}>
+              {t('重置高级条件')}
+            </Button>
+          </div>
+          <div className="advanced-grid">
+            <label className="field">
+              <span className="field-label">{t('科室')}</span>
+              <select
+                className="select"
+                value={sectionId}
+                onChange={(event) => setSectionId(event.target.value ? Number(event.target.value) : '')}
+              >
+                <option value="">{t('全部科室')}</option>
+                {sections.map((section) => (
+                  <option key={section.id} value={section.id}>
+                    {section.departmentName} · {section.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              <span className="field-label">{t('所属项目')}</span>
+              <select
+                className="select"
+                value={projectId}
+                onChange={(event) => setProjectId(event.target.value ? Number(event.target.value) : '')}
+              >
+                <option value="">{t('全部项目')}</option>
+                {projects.map((project) => (
+                  <option key={project.id} value={project.id}>
+                    {formatProjectLabel(project)}
+                    {project.active ? '' : `（${t('已停用')}）`}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              <span className="field-label">{t('成员姓名 / 账号（模糊）')}</span>
+              <input
+                className="input"
+                value={userKeyword}
+                onChange={(event) => setUserKeyword(event.target.value)}
+                placeholder={t('例如：陈思远 或 alice')}
+              />
+            </label>
+            <label className="field">
+              <span className="field-label">{t('部门名称（模糊）')}</span>
+              <input
+                className="input"
+                value={departmentKeyword}
+                onChange={(event) => setDepartmentKeyword(event.target.value)}
+                placeholder={t('例如：软件、测试、硬件')}
+              />
+            </label>
+          </div>
+          {advancedCount > 0 && (
+            <div className="advanced-panel-foot">
+              <Button variant="ghost" size="sm" icon={<X size={13} />} onClick={clearAdvanced}>
+                {t('清空高级条件')}
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
 
       {rangeError ? (
         <div className="panel">

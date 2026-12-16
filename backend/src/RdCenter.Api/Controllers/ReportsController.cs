@@ -29,9 +29,12 @@ public sealed class ReportsController : ControllerBase
         [FromQuery] long? userId = null,
         [FromQuery] string? role = null,
         [FromQuery] long? projectId = null,
+        [FromQuery] string? assigneeKeyword = null,
+        [FromQuery] string? departmentKeyword = null,
         CancellationToken ct = default) =>
         Ok(await _reports.GetOverviewAsync(
-            new ReportQuery(granularity, from, to, departmentId, sectionId, userId, role, projectId), ct));
+            new ReportQuery(granularity, from, to, departmentId, sectionId, userId, role, projectId,
+                assigneeKeyword, departmentKeyword), ct));
 
     /// <summary>一键导出系统报表：format=xlsx|pdf，lang=zh|en；导出内容包含汇总与全部筛选出的任务、工时明细。</summary>
     [HttpGet("export")]
@@ -46,6 +49,8 @@ public sealed class ReportsController : ControllerBase
         [FromQuery] long? userId = null,
         [FromQuery] string? role = null,
         [FromQuery] long? projectId = null,
+        [FromQuery] string? assigneeKeyword = null,
+        [FromQuery] string? departmentKeyword = null,
         CancellationToken ct = default)
     {
         var normalizedFormat = (format ?? string.Empty).Trim().ToLowerInvariant();
@@ -55,7 +60,8 @@ public sealed class ReportsController : ControllerBase
         }
 
         var data = await _reports.GetExportDataAsync(
-            new ReportQuery(granularity, from, to, departmentId, sectionId, userId, role, projectId), ct);
+            new ReportQuery(granularity, from, to, departmentId, sectionId, userId, role, projectId,
+                assigneeKeyword, departmentKeyword), ct);
         var normalizedLang = ReportExportService.NormalizeLang(lang);
         var file = normalizedFormat == "xlsx"
             ? _exporter.ExportExcel(data, normalizedLang)

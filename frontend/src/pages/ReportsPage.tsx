@@ -5,11 +5,15 @@ import {
   BarChart3,
   Briefcase,
   Building2,
+  ChevronDown,
+  ChevronUp,
   FileSpreadsheet,
   FileText,
   Layers,
+  SlidersHorizontal,
   Table2,
   UsersRound,
+  X,
 } from 'lucide-react';
 import { downloadFile, getErrorMessage } from '../api/client';
 import { departmentsApi, projectsApi, reportsApi, type ReportParams } from '../api/endpoints';
@@ -62,6 +66,9 @@ export function ReportsPage() {
   const [selectedUser, setSelectedUser] = useState<UserOption | null>(null);
   const [projectId, setProjectId] = useState<number | ''>('');
   const [role, setRole] = useState('');
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [assigneeKeyword, setAssigneeKeyword] = useState('');
+  const [departmentKeyword, setDepartmentKeyword] = useState('');
   const [breakdown, setBreakdown] = useState<BreakdownTab>('period');
 
   const departmentsQuery = useQuery({
@@ -108,8 +115,10 @@ export function ReportsPage() {
       userId: selectedUser?.id ?? '',
       role,
       projectId,
+      assigneeKeyword: assigneeKeyword.trim() || undefined,
+      departmentKeyword: departmentKeyword.trim() || undefined,
     }),
-    [granularity, from, to, departmentId, sectionId, selectedUser, role, projectId],
+    [granularity, from, to, departmentId, sectionId, selectedUser, role, projectId, assigneeKeyword, departmentKeyword],
   );
 
   const reportQuery = useQuery({
@@ -162,16 +171,27 @@ export function ReportsPage() {
     setTo(range.to);
   };
 
+  const advancedCount =
+    (assigneeKeyword.trim() ? 1 : 0) + (departmentKeyword.trim() ? 1 : 0);
+
+  const clearAdvanced = () => {
+    setAssigneeKeyword('');
+    setDepartmentKeyword('');
+  };
+
   const clearFilters = () => {
     setDepartmentId('');
     setSectionId('');
     setSelectedUser(null);
     setProjectId('');
     setRole('');
+    clearAdvanced();
     resetRange();
   };
 
-  const filtersActive = Boolean(departmentId !== '' || sectionId !== '' || selectedUser || role || projectId !== '');
+  const filtersActive = Boolean(
+    departmentId !== '' || sectionId !== '' || selectedUser || role || projectId !== '' || advancedCount > 0,
+  );
   const exporting = exportMutation.isPending ? exportMutation.variables : null;
   const exportDisabled = Boolean(rangeError) || !data || exportMutation.isPending;
 
@@ -308,6 +328,17 @@ export function ReportsPage() {
             <option value="manager">{roleLabel('manager')}</option>
             <option value="member">{roleLabel('member')}</option>
           </select>
+          <Button
+            variant={advancedOpen ? 'primary' : 'secondary'}
+            size="sm"
+            icon={<SlidersHorizontal size={14} />}
+            onClick={() => setAdvancedOpen((open) => !open)}
+            aria-expanded={advancedOpen}
+          >
+            {t('高级查询')}
+            {advancedCount > 0 && <span className="advanced-count">{advancedCount}</span>}
+            {advancedOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+          </Button>
           {filtersActive && (
             <Button variant="ghost" size="sm" onClick={clearFilters}>
               {t('清空筛选')}
@@ -317,6 +348,46 @@ export function ReportsPage() {
             {t('任务按截止日期归集，工时按日志日期归集')}
           </span>
         </div>
+        {advancedOpen && (
+          <div className="advanced-panel" aria-label={t('系统报表高级查询条件')}>
+            <div className="advanced-panel-head">
+              <p className="advanced-panel-title">
+                <SlidersHorizontal size={14} aria-hidden="true" />
+                {t('高级查询与模糊匹配')}
+              </p>
+              <Button variant="ghost" size="sm" onClick={clearAdvanced}>
+                {t('重置高级条件')}
+              </Button>
+            </div>
+            <div className="advanced-grid">
+              <label className="field">
+                <span className="field-label">{t('成员姓名 / 账号（模糊）')}</span>
+                <input
+                  className="input"
+                  value={assigneeKeyword}
+                  onChange={(event) => setAssigneeKeyword(event.target.value)}
+                  placeholder={t('例如：陈思远 或 alice')}
+                />
+              </label>
+              <label className="field">
+                <span className="field-label">{t('部门名称（模糊）')}</span>
+                <input
+                  className="input"
+                  value={departmentKeyword}
+                  onChange={(event) => setDepartmentKeyword(event.target.value)}
+                  placeholder={t('例如：软件、测试、硬件')}
+                />
+              </label>
+            </div>
+            {advancedCount > 0 && (
+              <div className="advanced-panel-foot">
+                <Button variant="ghost" size="sm" icon={<X size={13} />} onClick={clearAdvanced}>
+                  {t('清空高级条件')}
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
         {rangeError && (
           <p className="inline-error report-range-error" role="alert">
             <AlertCircle size={14} aria-hidden="true" /> {rangeError}

@@ -168,6 +168,7 @@ public sealed class IntegrationTestFixture : IAsyncLifetime
             await db.Database.ExecuteSqlRawAsync("SET FOREIGN_KEY_CHECKS = 0");
             foreach (var table in new[]
                      {
+                         "meeting_todo_logs", "meeting_todos", "meeting_minutes",
                          "task_status_history", "work_logs", "board_snapshots", "tasks",
                          "load_group_members", "load_groups", "projects", "users",
                          "sections", "departments", "system_settings",

@@ -60,6 +60,10 @@ export interface User {
   sectionName: string | null;
   role: Role;
   active: boolean;
+  directLeaderId: number | null;
+  directLeaderName: string | null;
+  indirectLeaderId: number | null;
+  indirectLeaderName: string | null;
 }
 
 export interface TaskHistory {
@@ -221,6 +225,8 @@ export interface BoardOverviewItem {
   blockedCount: number;
   blockedTasks: BlockedTaskBrief[];
   generatedAt: string | null;
+  directLeaderId: number | null;
+  indirectLeaderId: number | null;
 }
 
 export interface BoardOverviewResponse {
@@ -438,6 +444,8 @@ export interface CreateUserPayload {
   role: Role;
   password: string;
   active: boolean;
+  directLeaderId: number | null;
+  indirectLeaderId: number | null;
 }
 
 export interface UpdateUserPayload {
@@ -447,6 +455,8 @@ export interface UpdateUserPayload {
   role: Role;
   active: boolean;
   password: string | null;
+  directLeaderId: number | null;
+  indirectLeaderId: number | null;
 }
 
 export interface ResetPasswordPayload {
@@ -575,4 +585,208 @@ export interface LoadOverviewResponse {
   periods: LoadPeriod[];
   users: LoadUserRow[];
   summary: LoadSummary;
+}
+
+
+// ---------------- 批量修改 ----------------
+export interface UserBatchChanges {
+  setDepartment: boolean;
+  departmentId: number | null;
+  sectionId: number | null;
+  setRole: boolean;
+  role: Role | null;
+  setActive: boolean;
+  active: boolean | null;
+  setDirectLeader: boolean;
+  directLeaderId: number | null;
+  clearDirectLeader: boolean;
+  setIndirectLeader: boolean;
+  indirectLeaderId: number | null;
+  clearIndirectLeader: boolean;
+}
+
+export interface BatchUserUpdatePayload {
+  ids: number[] | null;
+  selectAll: boolean;
+  keyword?: string;
+  departmentId?: number | '';
+  sectionId?: number | '';
+  role?: string;
+  status?: 'active' | 'inactive' | 'all';
+  projectId?: number | '';
+  directLeaderId?: number | '';
+  indirectLeaderId?: number | '';
+  changes: UserBatchChanges;
+}
+
+export interface BatchUpdateResponse {
+  affected: number;
+}
+
+export interface BatchConfigChanges {
+  setActive?: boolean;
+  active?: boolean | null;
+  setSortOrder?: boolean;
+  sortOrder?: number | null;
+}
+
+// ---------------- 会议纪要与待办 ----------------
+export type MeetingType = 'department' | 'section' | 'project' | 'other';
+export type MeetingTodoStatus = 'open' | 'in_progress' | 'done' | 'closed';
+
+export interface MeetingTodoLog {
+  id: number;
+  fromStatus: MeetingTodoStatus | null;
+  toStatus: MeetingTodoStatus;
+  note: string | null;
+  createdById: number;
+  createdByName: string;
+  createdAt: string;
+}
+
+export interface MeetingTodo {
+  id: number;
+  meetingId: number;
+  meetingTitle: string;
+  meetingDate: string;
+  meetingType: MeetingType;
+  departmentId: number;
+  departmentName: string | null;
+  sectionId: number | null;
+  sectionName: string | null;
+  projectId: number | null;
+  customerName: string | null;
+  projectCode: string | null;
+  projectNumber: string | null;
+  title: string;
+  description: string | null;
+  assigneeId: number;
+  assigneeName: string;
+  assigneeDepartmentName: string | null;
+  assigneeSectionName: string | null;
+  assigneeDirectLeaderName: string | null;
+  assigneeIndirectLeaderName: string | null;
+  dueDate: string | null;
+  status: MeetingTodoStatus;
+  progressNote: string | null;
+  closedAt: string | null;
+  overdue: boolean;
+  createdAt: string;
+  updatedAt: string;
+  canEdit: boolean;
+  canClose: boolean;
+  canReassign: boolean;
+  logs: MeetingTodoLog[] | null;
+}
+
+export interface MeetingMinute {
+  id: number;
+  title: string;
+  meetingType: MeetingType;
+  departmentId: number;
+  departmentName: string;
+  sectionId: number | null;
+  sectionName: string | null;
+  projectId: number | null;
+  customerName: string | null;
+  projectCode: string | null;
+  projectNumber: string | null;
+  meetingDate: string;
+  location: string | null;
+  attendees: string | null;
+  content: string | null;
+  decisions: string | null;
+  createdById: number;
+  createdByName: string;
+  createdAt: string;
+  updatedAt: string;
+  canEdit: boolean;
+  todos: MeetingTodo[];
+}
+
+export interface MeetingTodoBrief {
+  id: number;
+  title: string;
+  assigneeId: number;
+  assigneeName: string;
+  dueDate: string | null;
+  status: MeetingTodoStatus;
+  progressNote: string | null;
+}
+
+export interface MeetingMinuteBrief {
+  id: number;
+  title: string;
+  meetingType: MeetingType;
+  meetingDate: string;
+  location: string | null;
+  content: string | null;
+  decisions: string | null;
+  departmentName: string;
+  sectionName: string | null;
+  customerName: string | null;
+  projectCode: string | null;
+  projectNumber: string | null;
+  createdByName: string;
+  todos: MeetingTodoBrief[];
+}
+
+export interface MeetingTodoBoard {
+  userId: number;
+  userName: string;
+  directLeaderId: number | null;
+  directLeaderName: string | null;
+  indirectLeaderId: number | null;
+  indirectLeaderName: string | null;
+  openCount: number;
+  inProgressCount: number;
+  doneCount: number;
+  closedCount: number;
+  overdueCount: number;
+  ownTodos: MeetingTodo[];
+  directReportTodos: MeetingTodo[];
+  indirectReportTodos: MeetingTodo[];
+  minutes: MeetingMinuteBrief[];
+}
+
+export interface MeetingQuery {
+  granularity?: LoadGranularity;
+  from?: string;
+  to?: string;
+  meetingType?: MeetingType | '';
+  departmentId?: number | '';
+  sectionId?: number | '';
+  projectId?: number | '';
+  assigneeId?: number | '';
+  todoStatus?: MeetingTodoStatus | '';
+  keyword?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface SaveMeetingTodoPayload {
+  title: string;
+  description: string | null;
+  assigneeIds: number[];
+  dueDate: string | null;
+}
+
+export interface UpdateMeetingTodoPayload {
+  title: string;
+  description: string | null;
+  assigneeId: number | null;
+  dueDate: string | null;
+}
+
+export interface SaveMeetingPayload {
+  title: string;
+  meetingType: MeetingType;
+  departmentId: number;
+  sectionId: number | null;
+  projectId: number | null;
+  meetingDate: string;
+  location: string | null;
+  attendees: string | null;
+  content: string | null;
+  decisions: string | null;
 }

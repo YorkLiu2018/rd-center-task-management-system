@@ -1,0 +1,903 @@
+/* ============================================================
+   第四轮增量：高级查询补全、成员/配置批量操作、领导关系、
+   会议纪要 / 待办与敏捷看板独立会议纪要看板
+   ============================================================ */
+
+.select-sm {
+  height: 32px;
+  padding: 0 26px 0 9px;
+  font-size: 12.5px;
+}
+
+.checkbox-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--text-2);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.checkbox-inline input {
+  accent-color: var(--accent);
+}
+
+/* ---------- 敏捷看板人员高级查询 ---------- */
+.roster-advanced-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 0 8px;
+}
+
+.roster-advanced-panel {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+  padding: 9px;
+  margin-bottom: 9px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+
+.roster-advanced-panel .checkbox-inline {
+  grid-column: span 1;
+}
+
+/* ---------- 批量操作工具栏 ---------- */
+.batch-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  margin-bottom: 10px;
+  border: 1px solid var(--accent-line);
+  border-radius: 12px;
+  background: var(--accent-soft);
+}
+
+.batch-toolbar-left,
+.batch-toolbar-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+
+.batch-selected-count {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--accent-strong);
+  margin-left: 2px;
+}
+
+.batch-sort-input {
+  width: 88px;
+  height: 32px;
+  padding: 0 8px;
+  font-size: 12.5px;
+}
+
+.checkbox-cell {
+  width: 36px;
+  padding-left: 14px !important;
+  padding-right: 4px !important;
+}
+
+.checkbox-cell input[type='checkbox'] {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.data-table tr.row-selected td {
+  background: var(--accent-soft);
+}
+
+.cell-leader {
+  white-space: nowrap;
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+/* ---------- 系统配置批量工具栏 ---------- */
+.config-batch-toolbar {
+  margin-bottom: 12px;
+  background: var(--surface-2);
+  border-color: var(--line);
+}
+
+.config-search {
+  min-width: 220px;
+  height: 32px;
+  position: relative;
+}
+
+.config-search input {
+  font-size: 12.5px;
+}
+
+.config-search-clear {
+  border: 0;
+  background: transparent;
+  color: var(--text-3);
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+  padding: 2px;
+}
+
+.batch-edit-form {
+  gap: 10px;
+}
+
+.batch-field-card {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-2);
+  gap: 8px;
+}
+
+.batch-field-card .checkbox-row {
+  margin: 0;
+}
+
+.batch-inline-grid {
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 2px;
+}
+
+.batch-leader-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.leader-field .field-hint {
+  margin-top: 4px;
+}
+
+/* ---------- 会议纪要页面 ---------- */
+.meetings-page .meetings-filter-bar {
+  margin-bottom: 10px;
+}
+
+.meeting-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.meeting-card {
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.meeting-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.meeting-card-title-wrap {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.meeting-card-title {
+  margin: 0;
+  font-size: 17px;
+  color: var(--ink-950);
+  font-weight: 650;
+}
+
+.meeting-card-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.meeting-type-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-line);
+  white-space: nowrap;
+}
+
+.meeting-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+.meeting-card-meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.meeting-card-body {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 10px;
+}
+
+.meeting-card-body > div {
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+
+.meeting-card-body p {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--text);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.meeting-card-section-label {
+  font-size: 11.5px;
+  font-weight: 650;
+  color: var(--text-3);
+  letter-spacing: 0.02em;
+}
+
+.meeting-card-todos {
+  border-top: 1px dashed var(--line);
+  padding-top: 10px;
+}
+
+.meeting-card-todos-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--text-2);
+  margin-bottom: 8px;
+}
+
+.meeting-card-todo-summary {
+  color: var(--text-3);
+  font-weight: 500;
+}
+
+.meeting-card-empty {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+
+.meeting-todo-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.meeting-todo-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 11px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.meeting-todo-row.is-overdue {
+  border-color: var(--level-danger-line);
+  background: var(--level-danger-bg);
+}
+
+.meeting-todo-row-main {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.meeting-todo-row-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  font-size: 13.5px;
+  color: var(--ink-900);
+}
+
+.meeting-todo-row-desc {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-2);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.meeting-todo-row-progress {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.meeting-todo-row-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.meeting-todo-assignee {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--text);
+  margin: 0;
+}
+
+.meeting-todo-assignee > span:last-child {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.35;
+}
+
+.meeting-todo-assignee small {
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+.meeting-todo-due {
+  font-size: 11.5px;
+  color: var(--text-2);
+}
+
+.meeting-todo-actions {
+  display: flex;
+  gap: 2px;
+}
+
+.todo-status-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 650;
+  white-space: nowrap;
+  border: 1px solid var(--line);
+  color: var(--text-2);
+  background: var(--surface-2);
+}
+
+.todo-status-pill.is-open {
+  color: var(--text-2);
+  background: var(--surface-2);
+  border-color: var(--line-strong);
+}
+
+.todo-status-pill.is-progress {
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+}
+
+.todo-status-pill.is-done {
+  color: var(--ok);
+  background: var(--ok-soft);
+  border-color: var(--ok-line);
+}
+
+.todo-status-pill.is-closed {
+  color: var(--text-3);
+  background: var(--surface-2);
+  border-color: var(--line);
+  text-decoration: line-through;
+}
+
+.todo-overdue-tag {
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--danger-strong);
+  background: var(--level-danger-bg);
+  border: 1px solid var(--level-danger-line);
+  border-radius: 999px;
+  padding: 1px 7px;
+}
+
+.meeting-todo-logs {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.meeting-todo-logs summary {
+  cursor: pointer;
+  color: var(--accent-strong);
+  font-size: 12px;
+  user-select: none;
+}
+
+.meeting-todo-logs ul {
+  list-style: none;
+  margin: 5px 0 0;
+  padding: 0 0 0 8px;
+  border-left: 2px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.meeting-todo-logs li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  line-height: 1.5;
+}
+
+.meeting-log-user {
+  color: var(--text-3);
+}
+
+/* ---------- 新增待办：成员多选 ---------- */
+.todo-assignee-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 2px;
+}
+
+.assignee-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.todo-member-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.todo-member-filters .filter-search {
+  min-width: 210px;
+  flex: 1;
+}
+
+.todo-member-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.todo-member-count {
+  font-size: 12px;
+  color: var(--text-3);
+  margin-right: auto;
+}
+
+.todo-member-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 6px;
+  max-height: 230px;
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+
+.todo-member-option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 7px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  cursor: pointer;
+  text-align: left;
+  transition: border-color var(--ease), background var(--ease);
+}
+
+.todo-member-option:hover {
+  border-color: var(--accent-line);
+}
+
+.todo-member-option.is-selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.todo-member-check {
+  width: 15px;
+  height: 15px;
+  border-radius: 4px;
+  border: 1px solid var(--line-strong);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--surface);
+  background: var(--surface);
+}
+
+.todo-member-check.is-checked {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.todo-member-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.3;
+}
+
+.todo-member-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-900);
+}
+
+.todo-member-meta {
+  font-size: 11px;
+  color: var(--text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.todo-member-empty {
+  grid-column: 1 / -1;
+  margin: 8px;
+  font-size: 12.5px;
+  color: var(--text-3);
+  text-align: center;
+}
+
+/* ---------- 敏捷看板：独立会议纪要与待办看板 ---------- */
+.meeting-board {
+  margin-top: 16px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.meeting-board-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.meeting-board-title {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 15.5px;
+  color: var(--ink-950);
+  font-weight: 650;
+}
+
+.meeting-board-sub {
+  margin: 3px 0 0;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+.meeting-board-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.meeting-board-leaders {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+.meeting-board-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.meeting-board-col {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-2);
+  padding: 11px 12px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.meeting-board-col-title {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--text-2);
+}
+
+.meeting-board-empty {
+  margin: 4px 0;
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+
+.meeting-board-report-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.meeting-board-report-label {
+  margin: 0;
+  font-size: 11.5px;
+  font-weight: 650;
+  color: var(--text-3);
+}
+
+.meeting-todo-card {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  padding: 9px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.meeting-todo-card.is-overdue {
+  border-color: var(--level-danger-line);
+  background: var(--level-danger-bg);
+}
+
+.meeting-todo-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.meeting-todo-card-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.meeting-todo-card-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-900);
+  word-break: break-word;
+}
+
+.meeting-todo-desc {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-2);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.meeting-todo-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+.meeting-todo-meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.meeting-todo-meta .is-overdue {
+  color: var(--danger-strong);
+  font-weight: 600;
+}
+
+.meeting-todo-project {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.meeting-todo-progress {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text);
+  padding: 5px 7px;
+  border-radius: 7px;
+  background: var(--surface-2);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.meeting-board-minutes-section {
+  border-top: 1px dashed var(--line);
+  padding-top: 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.meeting-board-minutes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 10px;
+}
+
+.meeting-board-minute-card {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  padding: 10px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.meeting-board-minute-card header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--ink-900);
+}
+
+.meeting-board-minute-date {
+  font-size: 11.5px;
+  color: var(--text-3);
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.meeting-board-minute-meta {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+.meeting-board-minute-text {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-2);
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.meeting-board-minute-todos {
+  list-style: none;
+  margin: 3px 0 0;
+  padding: 6px 0 0;
+  border-top: 1px dashed var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.meeting-board-minute-todos li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  font-size: 11.5px;
+}
+
+.meeting-board-minute-todo-title {
+  color: var(--ink-900);
+  font-weight: 500;
+}
+
+.meeting-board-minute-todo-meta {
+  color: var(--text-3);
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.load-advanced-panel {
+  margin-top: 10px;
+}
+
+@media (max-width: 900px) {
+  .meeting-board-columns {
+    grid-template-columns: 1fr;
+  }
+
+  .meeting-todo-row {
+    flex-direction: column;
+  }
+
+  .meeting-todo-row-side {
+    align-items: flex-start;
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  .batch-toolbar {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+
+@media (max-width: 680px) {
+  .batch-inline-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .roster-advanced-panel {
+    grid-template-columns: 1fr;
+  }
+
+  .todo-member-filters {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .todo-member-filters .filter-search {
+    min-width: 0;
+  }
+}
