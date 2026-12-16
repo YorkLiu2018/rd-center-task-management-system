@@ -1,0 +1,83 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using RdCenter.Api.Auth;
+using RdCenter.Core.Contracts;
+using RdCenter.Core.Domain;
+using RdCenter.Core.Services;
+
+namespace RdCenter.Api.Controllers;
+
+/// <summary>系统配置：部门 / 科室 / 联系信息（仅管理员；服务层仍回查数据库角色）。</summary>
+[ApiController]
+[Route("api/config")]
+[Authorize(Roles = Roles.Admin)]
+public sealed class ConfigController : ControllerBase
+{
+    private readonly ConfigService _config;
+    private readonly SystemSettingService _settings;
+    private readonly ProjectService _projects;
+
+    public ConfigController(ConfigService config, SystemSettingService settings, ProjectService projects)
+    {
+        _config = config;
+        _settings = settings;
+        _projects = projects;
+    }
+
+    [HttpGet("projects")]
+    public async Task<ActionResult<IReadOnlyList<ProjectAdminDto>>> ListProjects(CancellationToken ct) =>
+        Ok(await _projects.ListAdminAsync(User.GetActor(), ct));
+
+    [HttpPost("projects")]
+    public async Task<ActionResult<ProjectAdminDto>> CreateProject([FromBody] SaveProjectRequest request, CancellationToken ct)
+    {
+        var created = await _projects.CreateAsync(request, User.GetActor(), ct);
+        return Created($"/api/config/projects/{created.Id}", created);
+    }
+
+    [HttpPut("projects/{id:long}")]
+    public async Task<ActionResult<ProjectAdminDto>> UpdateProject(
+        long id, [FromBody] SaveProjectRequest request, CancellationToken ct) =>
+        Ok(await _projects.UpdateAsync(id, request, User.GetActor(), ct));
+
+    [HttpGet("departments")]
+    public async Task<ActionResult<IReadOnlyList<DepartmentAdminDto>>> ListDepartments(CancellationToken ct) =>
+        Ok(await _config.ListDepartmentsAsync(User.GetActor(), ct));
+
+    [HttpPost("departments")]
+    public async Task<ActionResult<DepartmentAdminDto>> CreateDepartment([FromBody] SaveDepartmentRequest request, CancellationToken ct)
+    {
+        var created = await _config.CreateDepartmentAsync(request, User.GetActor(), ct);
+        return Created($"/api/config/departments/{created.Id}", created);
+    }
+
+    [HttpPut("departments/{id:long}")]
+    public async Task<ActionResult<DepartmentAdminDto>> UpdateDepartment(
+        long id, [FromBody] SaveDepartmentRequest request, CancellationToken ct) =>
+        Ok(await _config.UpdateDepartmentAsync(id, request, User.GetActor(), ct));
+
+    [HttpGet("sections")]
+    public async Task<ActionResult<IReadOnlyList<SectionAdminDto>>> ListSections(
+        [FromQuery] long? departmentId = null, CancellationToken ct = default) =>
+        Ok(await _config.ListSectionsAsync(departmentId, User.GetActor(), ct));
+
+    [HttpPost("sections")]
+    public async Task<ActionResult<SectionAdminDto>> CreateSection([FromBody] SaveSectionRequest request, CancellationToken ct)
+    {
+        var created = await _config.CreateSectionAsync(request, User.GetActor(), ct);
+        return Created($"/api/config/sections/{created.Id}", created);
+    }
+
+    [HttpPut("sections/{id:long}")]
+    public async Task<ActionResult<SectionAdminDto>> UpdateSection(
+        long id, [FromBody] SaveSectionRequest request, CancellationToken ct) =>
+        Ok(await _config.UpdateSectionAsync(id, request, User.GetActor(), ct));
+
+    [HttpGet("settings")]
+    public async Task<ActionResult<ContactDto>> GetSettings(CancellationToken ct) =>
+        Ok(await _settings.GetContactAsync(ct));
+
+    [HttpPut("settings")]
+    public async Task<ActionResult<ContactDto>> UpdateSettings([FromBody] UpdateContactRequest request, CancellationToken ct) =>
+        Ok(await _settings.UpdateContactAsync(request, ct));
+}

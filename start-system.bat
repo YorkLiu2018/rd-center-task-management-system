@@ -1,0 +1,154 @@
+@echo off
+chcp 936 >nul
+setlocal EnableExtensions DisableDelayedExpansion
+title 研发中心北辰管理系统 - 一键启动
+
+rem ============================================================
+rem  本地一键启动：MySQL + 后端 API（同时托管已构建的前端页面）
+rem  启动完成后自动打开浏览器访问 http://localhost:5080
+rem  可选参数：--no-browser 只启动服务，不打开浏览器
+rem ============================================================
+
+set "ROOT=%~dp0"
+set "MYSQL_HOME=D:\TOOLS\MySQL\MySQL Server 8.0"
+set "MYSQLD=%MYSQL_HOME%\bin\mysqld.exe"
+set "MYSQLADMIN=%MYSQL_HOME%\bin\mysqladmin.exe"
+set "MYSQL_INI=%MYSQL_HOME%\my.ini"
+set "PUBLISH_DIR=%ROOT%dist\publish"
+set "LOG_DIR=%ROOT%logs"
+set "API_PORT=5080"
+set "API_URL=http://localhost:%API_PORT%"
+set "OPEN_BROWSER=1"
+if /i "%~1"=="--no-browser" set "OPEN_BROWSER=0"
+
+if not exist "%LOG_DIR%" mkdir "%LOG_DIR%" >nul 2>&1
+
+echo ============================================================
+echo   研发中心北辰管理系统 - 本地一键启动
+echo ============================================================
+echo.
+
+rem ---------- 1) MySQL ----------
+echo [1/3] 检查本地 MySQL（127.0.0.1:3306）...
+"%MYSQLADMIN%" -h 127.0.0.1 -P 3306 -u root ping >nul 2>&1
+if not errorlevel 1 (
+    echo        MySQL 已在运行。
+    goto :mysql_ok
+)
+
+if not exist "%MYSQLD%" (
+    echo [错误] 未找到 mysqld.exe：%MYSQLD%
+    goto :fail
+)
+if not exist "%MYSQL_INI%" (
+    echo [错误] 未找到 MySQL 配置文件：%MYSQL_INI%
+    goto :fail
+)
+
+echo        正在启动 MySQL...
+powershell -NoProfile -WindowStyle Hidden -Command "Start-Process -FilePath $env:MYSQLD -ArgumentList ('--defaults-file=' + [char]34 + $env:MYSQL_INI + [char]34) -WindowStyle Hidden -RedirectStandardOutput (Join-Path $env:LOG_DIR 'mysql.log') -RedirectStandardError (Join-Path $env:LOG_DIR 'mysql.err.log')"
+
+set /a MYSQL_TRY=0
+:wait_mysql
+"%MYSQLADMIN%" -h 127.0.0.1 -P 3306 -u root ping >nul 2>&1
+if not errorlevel 1 goto :mysql_ok
+set /a MYSQL_TRY+=1
+if %MYSQL_TRY% GEQ 40 (
+    echo [错误] MySQL 启动超时，请查看日志：D:\TOOLS\MySQL\mysql-dev.log
+    goto :fail
+)
+ping -n 2 127.0.0.1 >nul
+goto :wait_mysql
+
+:mysql_ok
+
+rem ---------- 2) 后端 API（托管前端静态页面） ----------
+echo.
+echo [2/3] 检查后端服务（%API_URL%）...
+call :check_api
+if "%API_UP%"=="1" (
+    echo        后端服务已在运行。
+    goto :api_ok
+)
+
+if not exist "%PUBLISH_DIR%\RdCenter.Api.dll" (
+    echo [错误] 未找到发布产物：%PUBLISH_DIR%\RdCenter.Api.dll
+    echo        请先在项目目录执行 scripts\build-release.ps1 重新生成 dist\publish。
+    goto :fail
+)
+if not exist "%PUBLISH_DIR%\wwwroot\index.html" (
+    echo [错误] 未找到前端构建产物：%PUBLISH_DIR%\wwwroot\index.html
+    echo        请先在项目目录执行 scripts\build-release.ps1 重新生成 dist\publish。
+    goto :fail
+)
+
+echo        正在启动后端服务（同时托管前端页面）...
+if not exist "%ROOT%local-env.bat" (
+    echo [错误] 未找到本地环境配置：%ROOT%local-env.bat
+    echo        请复制 local-env.bat.example 为 local-env.bat，并填写本地数据库连接串与 JWT 密钥。
+    echo        该文件包含本机开发凭据，不纳入版本控制。
+    goto :fail
+)
+call "%ROOT%local-env.bat"
+if not defined ConnectionStrings__Default (
+    echo [错误] local-env.bat 中未设置 ConnectionStrings__Default。
+    goto :fail
+)
+if not defined Jwt__Secret (
+    echo [错误] local-env.bat 中未设置 Jwt__Secret。
+    goto :fail
+)
+
+set "ASPNETCORE_ENVIRONMENT=Development"
+set "ASPNETCORE_URLS=http://localhost:%API_PORT%"
+set "Database__AutoMigrate=true"
+set "Database__SeedDemoData=true"
+set "BootstrapAdmin__Enabled=false"
+
+del /q "%LOG_DIR%\api.log" "%LOG_DIR%\api.err.log" "%LOG_DIR%\api.pid" >nul 2>&1
+powershell -NoProfile -WindowStyle Hidden -Command "$p = Start-Process -FilePath 'dotnet' -ArgumentList 'RdCenter.Api.dll' -WorkingDirectory $env:PUBLISH_DIR -WindowStyle Hidden -RedirectStandardOutput (Join-Path $env:LOG_DIR 'api.log') -RedirectStandardError (Join-Path $env:LOG_DIR 'api.err.log') -PassThru; Set-Content -Path (Join-Path $env:LOG_DIR 'api.pid') -Value $p.Id"
+
+set /a API_TRY=0
+:wait_api
+call :check_api
+if "%API_UP%"=="1" goto :api_ok
+set /a API_TRY+=1
+if %API_TRY% GEQ 45 (
+    echo [错误] 后端服务启动超时，请查看日志：
+    echo        %LOG_DIR%\api.log
+    echo        %LOG_DIR%\api.err.log
+    goto :fail
+)
+ping -n 2 127.0.0.1 >nul
+goto :wait_api
+
+:api_ok
+
+rem ---------- 3) 打开浏览器 ----------
+echo.
+if "%OPEN_BROWSER%"=="1" (
+    echo [3/3] 正在打开浏览器：%API_URL%
+    start "" "%API_URL%"
+) else (
+    echo [3/3] 已跳过打开浏览器（--no-browser）。
+)
+echo.
+echo 系统已就绪：%API_URL%
+echo 演示账号：admin / manager / alice / hwmanager 等，密码均为 Demo@123
+echo 说明：后端 API 同时托管前端页面，无需单独启动 Vite；关闭本窗口不会停止服务。
+echo 停止服务：双击运行 stop-system.bat
+echo.
+ping -n 7 127.0.0.1 >nul
+exit /b 0
+
+:check_api
+set "API_UP=0"
+for /f %%i in ('curl -s -m 2 -o NUL -w "%%{http_code}" "%API_URL%/api/health" 2^>nul') do set "API_CODE=%%i"
+if "%API_CODE%"=="200" set "API_UP=1"
+exit /b 0
+
+:fail
+echo.
+echo 启动失败，请根据以上提示排查后重试。
+pause
+exit /b 1

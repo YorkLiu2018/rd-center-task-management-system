@@ -1,0 +1,214 @@
+# 研发中心北辰管理系统
+
+面向研发中心站会 / 短会与日常任务、工时、负荷管理的 B/S 系统：按人查看任务进展、计划工时与实际工时，阻塞任务高亮并累计已阻塞时长；任务流转留痕，工时只有一个真相源；支持日 / 周 / 月工时汇总、个人趋势图、系统报表（一键导出 Excel / PDF）与全员负荷管理；支持部门 / 科室组织、客户项目管理、三套皮肤与中英文界面。界面模块统一采用对齐的四字命名：敏捷看板、任务管理、工时日志、工时汇总、负荷管理、系统报表、成员管理、系统配置、使用说明、联系我们。
+
+- 当前落地范围：软件开发部先行使用，演示数据覆盖 4 个部门、10 个科室、4 个客户项目、15 名成员、2 个负荷分组；数据模型、索引与连接池按 2000 人规模预留。
+- 部署目标：Windows Server + IIS + MySQL 8.0（应用层无状态，JWT 认证，无本地上传文件）。
+- 详细设计、变更手册与维护地图：[docs/DEVELOPMENT_MAP.md](docs/DEVELOPMENT_MAP.md)；生产部署步骤：[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)。
+
+![敏捷看板](docs/screenshots/02-board.png)
+![系统报表](docs/screenshots/27-reports.png)
+
+## 已实现能力
+
+| 模块 | 能力 |
+| --- | --- |
+| 登录与账号 | JWT 无状态登录；账号停用、修改密码或复位密码后旧令牌立即失效（`token_version`）；管理员可在「成员管理」新增 / 编辑成员、调部门 / 科室、改角色，并为任意成员**修改或复位密码** |
+| 任务管理 | CRUD、分页；**模糊查询 + 多条件高级查询**（关键词、负责人姓名 / 账号、部门名称、科室、所属项目、状态多选、截止日期范围、是否逾期，负责人采用远程模糊搜索选择器）；新增任务可选择所属客户项目（客户名称 / 项目代号 / 项目编号）；状态机（待开始 / 进行中 / 已阻塞 / 已完成）与流转历史；阻塞必须填写原因；父子任务防环；改派时部门 / 科室随负责人联动 |
+| 工时日志 | 为自己的任务填报工时；0.25 小时步长、单日 ≤ 24 小时、不可填报未来日期；数据库触发器保证 `tasks.actual_hours = SUM(work_logs.hours)`；支持按任务、备注、成员、部门、科室、项目模糊查询与成员 / 部门 / 科室 / 项目 / 日期筛选；记录显示任务所属项目 |
+| 敏捷看板 | 人员概览（含科室）+ 个人看板；今日 / 本周计划 vs 实际工时；任务卡片显示所属项目；阻塞高亮、原因、已阻塞时长；四列看板 `@dnd-kit` 拖拽流转；任务详情时间线；卡片快捷记工时；快照 60 秒后台刷新；**滚动时顶部标题固定**；选中成员**个人任务与工时趋势图**（按年 / 按月 / 按周 / 按日 + 自定义起止日期，展示任务数量柱形与计划 / 实际工时折线） |
+| 工时汇总 | 日 / 周 / 月实际工时汇总；部门 / 成员筛选（成员远程模糊选择）；柱状图 + 数据表 + 成员工时分布；范围上限 366 天 |
+| 系统报表 | 按部门、科室、项目、人员（模糊搜索）、角色筛选；按日 / 按月 / 按年 / 自由日期展示任务数、已完成数、计划工时、实际工时趋势图与按周期 / 部门 / 科室 / 项目 / 成员明细；**一键导出 Excel（8 个工作表，含项目列）与 PDF（A4 横向）**，导出内容与当前筛选条件一致 |
+| 成员管理 | 管理员页；服务端分页 + 姓名 / 账号 / 部门 / 科室模糊搜索 + 部门 / 科室 / 角色 / 状态筛选；新增 / 编辑成员（所属科室必填并与部门联动）；**修改 / 复位密码**（指定新密码或生成 12 位临时密码仅显示一次） |
+| 系统配置 | 管理员可维护**部门**、**科室**、**客户项目**（以项目为单位整体配置客户名称、项目代号、项目编号，代号与编号全局唯一，可停用；任务 / 看板 / 工时 / 负荷 / 报表关联显示）；配置「联系我们」展示的开发者姓名与邮箱；查看角色权限与固定口径说明 |
+| 负荷管理 | 工作台下的全员负荷分析：可创建任意分组（科室 / 项目组 / 部门等），按关键词、部门、科室、项目、角色筛选成员并**批量添加到分组**；按日 / 月 / 季 / 年 / 任意时段对比全员计划工时、实际工时与任务数；阈值着色：日均 < 9h 绿色、9–10h 正常、> 10h 橙色、> 13h 红色；提供全员对比视图（工时 / 任务数条形对比 + 周期矩阵）与**自动按负荷严重程度排序的负荷看板** |
+| 使用说明 | 「支持」分类下提供完整使用说明：快速入门、角色权限、核心工作流流程图、任务状态机图（SVG）与允许流转清单、各模块操作要点、常见问题 |
+| 联系我们 | 展示系统开发者（默认刘昌元，`liuchangyuan@btl-auto.com`）与系统简介；联系信息由「系统配置 → 联系信息」维护，并同步到登录页底部 |
+| 皮肤与语言 | 3 套皮肤（松墨 / 海盐 / 暖砂，`data-theme` + CSS 变量）与中英文界面一键切换，偏好保存在浏览器 `localStorage` |
+| 架构与运维 | `department_id` 全数据表隔离（并冗余 `section_id`）；看板读物化表 `board_snapshots`；可选 Redis 读缓存接口；健康检查；生产引导管理员（默认归属「综合科」）；Excel / PDF 导出；IIS 单站点发布脚本 |
+
+## 技术栈
+
+- 后端：ASP.NET Core 8（Controllers）+ EF Core 8.0.34 + Pomelo MySQL 8.0.3 + MySQL 8.0 + JWT Bearer + BackgroundService + 可选 StackExchange.Redis + ClosedXML 0.105.1（Excel）+ PDFsharp-MigraDoc 6.2.4（PDF，自研中文字体解析器）
+- 前端：React 19 + TypeScript + Vite 7 + TanStack Query 5 + React Router 7 + @dnd-kit + lucide-react，纯 CSS 设计系统（无 UI 框架）；中英文词典（`src/i18n`）与主题偏好（`src/preferences`）
+- 测试：xUnit（真实 MySQL 集成测试，含 Excel / PDF 导出读回验证）+ Vitest + Testing Library + Playwright Core（真实 Chrome 端到端，含 Excel / PDF 下载验证）
+
+## 目录结构
+
+```
+backend/
+  RdCenter.sln
+  src/RdCenter.Core/         领域实体、EF DbContext 与迁移、业务服务（含趋势 / 报表 / 导出）、DTO、缓存抽象、时钟
+  src/RdCenter.Api/          Program、控制器、JWT、中间件、后台快照刷新、启动初始化/演示数据
+  tests/RdCenter.Tests/      单元测试 + 真实 MySQL 集成测试（使用 rd_center_tasks_test 库）
+frontend/
+  src/api/                   fetch 封装、类型、端点（含报表导出参数）
+  src/auth/                  AuthContext（token + 当前用户）
+  src/components/            看板、弹窗、图表（TrendChart / HoursBarChart）、UserPicker、PasswordResetModal、LoadGroupMembersModal、PreferencesControls、通用 UI
+  src/pages/                 Login / Board / Tasks / WorkLogs / Summary / Load / Reports / Team / SystemConfig / Guide / Contact / NotFound
+  src/lib/                   日期与周期标签（含负荷默认范围）、项目展示格式化、状态机、查询键失效、乐观更新、防抖 hooks
+  src/i18n/                  中文原文 → 英文映射、错误码英文映射、运行时语言
+  src/preferences/           皮肤 / 语言上下文与首屏应用
+  src/styles/                tokens（三套皮肤变量与负荷等级配色）、基础、布局、组件、页面、new-features
+  e2e/smoke.mjs              端到端冒烟脚本（覆盖三轮功能并输出 39 张截图）
+docs/
+  DEVELOPMENT_MAP.md         开发环节与细节地图（维护入口）
+  DEPLOYMENT.md              Windows Server + IIS 部署手册
+  screenshots/               真实浏览器截图（39 张，覆盖三轮功能）
+scripts/
+  start-local-mysql.ps1      启动 D:\TOOLS 下的本地 MySQL
+  setup-local-db.sql         本地开发/测试库与账号初始化
+  setup-production-db.sql.template  生产库最小权限模板
+  reset-demo-data.sql        清空本地演示数据（含 sections / system_settings / projects / load_groups，重启 API 后自动重灌）
+  verify.ps1                 一键跑后端测试 + 前端单测 + 构建
+  build-release.ps1          一键构建前端并发布后端到 dist/publish + zip
+```
+
+## 本地快速开始
+
+> 本机环境已经处理：MySQL 8.0 数据目录已初始化，`rd_center_tasks` / `rd_center_tasks_test` 库和账号 `rd_app` 已创建（本地密码见下方「本地凭据文件」）；`dotnet-ef 8.0.34` 已安装到 `D:\TOOLS\dotnet-tools`；本地 MySQL 配置见 `D:\TOOLS\MySQL\MySQL Server 8.0\my.ini`。
+
+**本地凭据文件（均不提交 Git）**：数据库连接串与 JWT 密钥不写入版本库，模板为同目录的 `*.example`：
+
+| 文件 | 用途 | 模板 |
+| --- | --- | --- |
+| `local-env.bat` | `start-system.bat` 启动后端时读取 `ConnectionStrings__Default` 与 `Jwt__Secret` | `local-env.bat.example` |
+| `backend/src/RdCenter.Api/appsettings.Local.json` | 后端 Development 配置（连接串、JWT 密钥；由 `Program.cs` 在环境变量之后、Development 配置旁加载） | 同目录 `appsettings.Local.json.example` |
+| `backend/tests/RdCenter.Tests/appsettings.Local.json` | 集成测试连接 `rd_center_tasks_test`（键 `TestConnection`） | 同目录 `appsettings.Local.json.example` |
+
+新机器请复制对应模板填写本地密码与随机密钥（≥32 字节）；也可用环境变量 `ConnectionStrings__Default`、`Jwt__Secret`、`RD_CENTER_TEST_CONNECTION` 覆盖。本机已生成上述文件，可直接使用。
+
+前置：.NET 8 SDK、Node.js 20+、Chrome（端到端测试使用 `D:\TOOLS\chrome-win\chrome.exe`）。
+
+### 一键启动（推荐日常使用）
+
+直接双击项目根目录的 **`start-system.bat`**：脚本会依次检查 / 启动本地 MySQL、启动后端服务（同时托管已构建的前端页面），等待健康检查通过后自动打开浏览器访问 <http://localhost:5080>。需要停止时双击 **`stop-system.bat`**（会结束 5080 端口的后端进程并安全停止本地 MySQL）。
+
+- `start-system.bat` 使用 `dist\publish` 中的最新发布产物，不依赖 Vite / Node；若修改过代码，请先重新执行 `scripts\build-release.ps1` 更新 `dist\publish`。
+- 静默启动（不打开浏览器）：`start-system.bat --no-browser`。
+- 日志输出：`logs\api.log`、`logs\api.err.log`、`logs\mysql.log`（MySQL 自身日志在 `D:\TOOLS\MySQL\mysql-dev.log`）。
+- 启动脚本启动的是隐藏进程，关闭启动窗口不会停止服务；如端口已被占用且健康检查通过，脚本会直接复用已运行的服务。
+- 本地演示账号：`admin` / `manager` / `alice` / `hwmanager` 等，密码均为 `Demo@123`。
+
+以下为开发模式（前后端分离）手动启动步骤：
+
+### 1. 启动本地 MySQL
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\start-local-mysql.ps1
+```
+
+若执行策略限制脚本，可直接运行：
+
+```powershell
+Start-Process "D:\TOOLS\MySQL\MySQL Server 8.0\bin\mysqld.exe" -ArgumentList '--defaults-file="D:\TOOLS\MySQL\MySQL Server 8.0\my.ini"' -WindowStyle Hidden
+```
+
+全新机器初始化数据库（只需一次）：
+
+```powershell
+# 先将 scripts\setup-local-db.sql 中的 __LOCAL_DB_PASSWORD__ 替换为本地密码（与 local-env.bat / appsettings.Local.json 保持一致）
+& "D:\TOOLS\MySQL\MySQL Server 8.0\bin\mysql.exe" -h 127.0.0.1 -P 3306 -u root < scripts\setup-local-db.sql
+```
+
+### 2. 启动后端（:5080，Development 自动迁移 + 写入演示数据）
+
+```powershell
+cd backend
+dotnet run --project src/RdCenter.Api
+```
+
+首次启动会自动执行 EF 迁移与 `DemoDataSeeder`（4 个部门、10 个科室、4 个客户项目、15 名成员、36 个任务、28 条工时、2 个负荷分组、看板快照与默认联系信息）。已有旧库升级时：`AddSectionsConfigAndReports` 会为已有部门补充「{部门名}综合科」、回填各表 `section_id` 并写入默认联系信息；`AddProjectsAndLoadGroups` 新增 `projects` / `load_groups` / `load_group_members` 表与 `tasks.project_id` 字段（历史任务可继续编辑并逐步关联项目）。
+
+### 3. 启动前端（:5173，代理 /api 到 :5080）
+
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+
+打开 <http://localhost:5173>。
+
+### 演示账号（仅 Development 演示数据，密码均为 `Demo@123`）
+
+| 账号 | 姓名 | 角色 | 部门 / 科室 |
+| --- | --- | --- | --- |
+| `admin` | 林知远 | 管理员 | 软件开发部 / 软件一科 |
+| `manager` | 周明哲 | 部门经理 | 软件开发部 / 软件一科 |
+| `alice` | 陈思远 | 成员 | 软件开发部 / 软件一科 |
+| `bob` | 赵一鸣 | 成员 | 软件开发部 / 软件一科 |
+| `carol` / `david` | 孙若溪 / 吴嘉树 | 成员 | 软件开发部 / 软件二科 |
+| `erin` / `frank` | 郑可欣 / 何博文 | 成员 | 软件开发部 / 软件三科、软件四科 |
+| `testmanager` / `grace` / `heidi` | 唐立新 / 许安然 / 沈雨桐 | 部门经理 / 成员 | 测试验证部 / 测试一科、测试二科 |
+| `designmanager` / `ivan` | 苏晚晴 / 顾星野 | 部门经理 / 成员 | 产品设计部 / 产品设计科、交互设计科 |
+| `hwmanager` / `hardware` | 梁志远 / 邓凯文 | 部门经理 / 成员 | 电子硬件部 / 电子硬件开发一科 |
+
+登录页的「本地演示账号」快捷填入只在 Development 且 `VITE_SHOW_DEMO_HINTS=true` 时显示，生产构建不会出现；登录页底部始终展示「联系我们」配置的开发者姓名与邮箱。
+
+**首次登录默认密码提示**：只要存在启用中的管理员仍在使用内置默认初始密码（演示数据 `Demo@123`，生产 `BootstrapAdmin` 未配置密码时的默认初始密码 `Admin@123`），登录页会自动显示「首次登录默认管理员」提示卡片（账号、默认密码、一键填入按钮）。管理员登录后在「成员管理」修改自己的密码后，该提示自动消失。生产环境可在 `BootstrapAdmin:Password` 指定自定义初始密码（此时不显示默认密码提示）。
+
+### 重置演示数据
+
+```powershell
+& "D:\TOOLS\MySQL\MySQL Server 8.0\bin\mysql.exe" -h 127.0.0.1 -P 3306 -u rd_app -p < scripts\reset-demo-data.sql   # 按提示输入本地 rd_app 密码
+```
+
+然后重启后端（Development 环境且数据库无任何用户时会重新灌入演示数据）。脚本同时清空 `sections`、`system_settings`、`projects`、`load_groups` 与 `load_group_members`。
+
+## 验证命令与当前结果
+
+| 验证项 | 命令 | 结果 |
+| --- | --- | --- |
+| 后端单元 + 集成测试 | `dotnet test backend/RdCenter.sln` | **89 通过 / 0 失败**（57 纯单元 + 32 集成，真实 MySQL 测试库 + 触发器 + WebApplicationFactory；含项目配置与任务/报表关联、负荷阈值/分组/粒度、Excel / PDF 导出读回、首次登录默认密码提示与改密后消失） |
+| 前端单元测试 | `cd frontend && npm test` | **39 通过 / 0 失败**（7 个测试文件，含 TrendChart、项目格式化、负荷默认范围与季度周期标签、中英文 / 错误码本地化） |
+| 前端类型检查与构建 | `cd frontend && npm run typecheck && npm run build` | 通过，产物 `frontend/dist`（JS 约 678 KB / gzip 204 KB，CSS 约 106 KB / gzip 19 KB） |
+| 端到端冒烟（真实 Chrome） | `cd frontend && node e2e/smoke.mjs` | **通过**：登录页首次默认密码提示、敏捷看板粘性标题与个人趋势、看板拖拽、任务管理模糊与高级查询、新建任务并选择项目、工时日志模糊查询与项目显示、日/周汇总、成员管理密码操作、系统配置（部门/科室/项目管理/联系信息/角色说明）、系统报表含按项目明细与 Excel / PDF 真实下载、联系我们、使用说明（状态机 SVG）、负荷管理（全员对比 / 负荷看板 / 新建分组 / 筛选批量添加成员 / 删除分组 / 粒度切换）、三套皮肤、中英文切换；截图输出 `docs/screenshots/`（39 张） |
+| 发布产物单站点冒烟 | 见 `docs/DEPLOYMENT.md` | `dist/publish` 在 Production 模式下验证：`/`、`/board`、`/reports` SPA 回退、登录、新接口、报表 PDF/XLSX 下载、静态资源缓存头、`/api/*` 404 JSON |
+
+一键脚本（需允许本地脚本执行）：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\verify.ps1
+```
+
+端到端测试前置：本地 MySQL 运行中、后端以 Development 全新演示数据运行在 :5080、Vite 运行在 :5173。测试会写入 E2E 任务 / 工时、`e2epwd` 成员与 `E2E-PRJ` 项目；若要可重复的干净环境与干净演示库，先执行「重置演示数据」再启动后端。
+
+## 发布到 Windows Server / IIS
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\build-release.ps1
+```
+
+产物：
+
+- `dist/publish/`：可直接拷贝到 IIS 站点目录（含 `wwwroot` 前端、`web.config`、API 与依赖）
+- `dist/rd-center-task-management.zip`：同内容压缩包
+
+完整步骤（Hosting Bundle、IIS 应用池、环境变量、首次引导管理员、数据库最小权限与触发器参数、连接池计算、备份与升级、安全清单、PDF 中文字体要求）见 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)。
+
+## 关键设计口径（详见开发地图）
+
+- **计划工时**：任务没有逐日排期表，看板上的「今日 / 本周计划工时」= 未完成任务剩余计划工时（`max(estimated - actual, 0)`）按工作日（周一至周五）均摊到截止日；逾期任务剩余工时全部压在今天；周末不计计划；已完成任务不计计划。
+- **实际工时**：只来自 `work_logs`。`tasks.actual_hours` 是冗余汇总字段，由数据库触发器在 `work_logs` 的 INSERT / UPDATE / DELETE 后重算；任务接口不接受 `actualHours`。
+- **敏捷看板读取路径**：只读物化表 `board_snapshots`（及可选读缓存），不在 GET 请求里实时聚合 `tasks/work_logs`。写入路径（任务 / 工时变更）即时刷新相关成员快照；后台任务每 60 秒全量兜底刷新。
+- **趋势 / 报表口径**：任务按**截止日期（due_date）**归集（任务数、已完成数、计划工时 = `estimated_hours` 之和）；工时按**日志日期（log_date）**归集（实际工时、记录数）。个人趋势最大范围 3660 天；系统报表按日 / 自定义最大 366 天，按月 / 按年最大 1825 天。
+- **导出**：Excel 为 8 个工作表（汇总 / 周期趋势 / 按部门 / 按科室 / 按项目 / 按成员 / 任务明细 / 工时明细，任务与工时明细含项目列）；PDF 为 A4 横向报告（含按项目统计与项目列）；文件名为 `beichen-report-yyyyMMdd-HHmm.xlsx|.pdf`；PDF 使用系统字体（优先等线 `Deng.ttf`，后备黑体 / 微软雅黑 / 宋体）。
+- **项目关联**：`projects` 以项目为单位整体维护客户名称、项目代号、项目编号（代号与编号全局唯一）；任务通过可空的 `tasks.project_id` 关联项目；项目信息在任务管理列表与表单、任务详情、敏捷看板卡片、工时日志、负荷管理筛选、系统报表与导出中关联显示。
+- **负荷管理口径**：计划工时复用敏捷看板口径（未完成任务剩余工时按工作日均摊到截止日，周末不计）；实际工时来自 `work_logs`；区间任务数按任务截止日期归集，在办任务数为当前未完成任务数；颜色阈值按日工时（或月 / 季 / 年 / 任意时段的区间日均工时）判定：< 9h 绿色、9–10h 正常、> 10h 橙色、> 13h 红色；负荷看板默认按严重程度自动排序。
+- **模块命名约定**：一级功能模块统一为四字命名（敏捷看板 / 任务管理 / 工时日志 / 工时汇总 / 负荷管理 / 系统报表 / 成员管理 / 系统配置 / 使用说明 / 联系我们）。
+- **组织归属**：`users`、`tasks`、`work_logs`、`task_status_history`、`board_snapshots` 全部带 `department_id` 并冗余 `section_id`；任务部门 / 科室由负责人决定；成员调部门或科室时在事务内同步历史数据归属。
+- **无状态**：JWT 不依赖 Session；每次请求回查账号启用状态与 `token_version`，停用或改密 / 复位密码后旧令牌立即失效；不落本地上传文件。角色为最小模型：管理员 / 部门经理 / 成员。
+- **缓存**：`IBoardReadCache` 抽象；默认 `NoOp`，配置 `Cache:Provider=Redis` 即可接入（Redis 不可用时自动降级读表）。
+- **时区**：业务日期按 `App:TimeZone`（默认 `Asia/Shanghai`）计算；时间戳以 UTC 存 MySQL，日志日期用 `date` 列。
+- **说明文档**：应用内「使用说明」页面包含状态机 SVG 与核心工作流流程图；维护地图见 `docs/DEVELOPMENT_MAP.md`。
+
+## 明确不做（沿用第一轮边界）
+
+甘特图、复杂 RBAC、微服务、多租户计费、消息通知中心、移动端适配（窄屏可用但不做专门 App / H5 适配）。未包含附件上传（避免应用层本地文件与无状态冲突）、刷新令牌 / 忘记密码邮件（管理员可复位密码）、实时推送（看板 60 秒轮询 + 写操作即时刷新）、账号硬删除（用停用代替）。
+
+## 本轮验证环境
+
+- Windows 11，.NET SDK 8.0.428，Node v24.14.1 / npm 11.18.0，MySQL 8.0.27（`D:\TOOLS\MySQL\MySQL Server 8.0`），Chrome 149（`D:\TOOLS\chrome-win\chrome.exe`）
+- 新增到 `D:\TOOLS` 的工具：`dotnet-ef 8.0.34`（`D:\TOOLS\dotnet-tools`）、MySQL 本地数据目录、`my.ini` 与启动日志
+- 未在本机安装 IIS 与 Redis 服务：IIS 部署以 `dotnet publish` 产物 + `web.config` + Production 模式单站点冒烟验证；Redis 适配器已通过编译与接口级缓存测试（测试用内存缓存替身），未连接真实 Redis 实例

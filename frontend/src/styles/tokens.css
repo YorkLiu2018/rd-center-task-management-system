@@ -1,0 +1,199 @@
+:root {
+  color-scheme: light;
+
+  /* 深松墨绿：侧栏、标题与主按钮的锚点色（默认皮肤「松墨」） */
+  --ink-950: #0a211f;
+  --ink-900: #0e2825;
+  --ink-800: #143632;
+  --ink-700: #1d4842;
+  --ink-600: #2c5d55;
+
+  /* 主强调色：青瓷绿 */
+  --accent: #1b6b63;
+  --accent-strong: #11564f;
+  --accent-soft: #e3f0ed;
+  --accent-line: #b7d5cf;
+  --chart-bar: #00897b;
+  --chart-bar-active: #006f63;
+  --focus-ring: rgba(27, 107, 99, 0.14);
+  --grid-line: rgba(14, 40, 37, 0.028);
+
+  /* 计划工时用琥珀色，与实际的青绿区分；已通过 dataviz 调色板校验（#00897b ↔ #b45309） */
+  --plan: #b45309;
+  --plan-soft: #fbf0d9;
+  --plan-line: #e4c58a;
+
+  /* 晨光黄：品牌标记与少量高亮 */
+  --sun: #f2c14e;
+  --sun-bright: #f7cf6a;
+  --sun-soft: rgba(242, 193, 78, 0.13);
+  --sun-glow: rgba(242, 193, 78, 0.1);
+  --sun-shadow: rgba(242, 193, 78, 0.7);
+
+  --danger: #c8472f;
+  --danger-strong: #9f3320;
+  --danger-soft: #fbeae5;
+  --danger-line: #f0c3b8;
+
+  --ok: #3f7a57;
+  --ok-soft: #e7f1ea;
+  --ok-line: #bfd8c7;
+
+  --paper: #eef2ec;
+  --surface: #ffffff;
+  --surface-2: #f7f9f6;
+  --surface-warm: #fcfaf4;
+  --line: #d9e1da;
+  --line-strong: #bccac1;
+  --text: #142724;
+  --text-2: #42564f;
+  --text-3: #6b7e76;
+  --text-on-dark: #edf4ef;
+  --text-on-dark-2: #9fb9b0;
+
+  /* 侧栏 / 登录海报专用渐变与导航色 */
+  --sidebar-top: #10302c;
+  --sidebar-grid: rgba(237, 244, 239, 0.035);
+  --nav-label: #7e9b91;
+  --nav-text: #c3d6ce;
+  --poster-top: #12332e;
+  --poster-glow: rgba(45, 128, 116, 0.28);
+
+  --todo: #5f7480;
+  --todo-soft: #edf1f4;
+  --todo-line: #d3dde3;
+  --progress: #186f65;
+  --progress-soft: #dff0ec;
+  --progress-line: #b6dcd5;
+  --blocked: #c8472f;
+  --blocked-soft: #fbe8e3;
+  --blocked-line: #f0c0b5;
+  --done: #477a58;
+  --done-soft: #e5f0e8;
+  --done-line: #bfd8c7;
+
+  --radius-xs: 6px;
+  --radius-sm: 9px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 22px;
+
+  --shadow-1: 0 1px 0 rgba(14, 40, 37, 0.03), 0 10px 26px -20px rgba(14, 40, 37, 0.32);
+  --shadow-2: 0 26px 60px -28px rgba(7, 26, 24, 0.45);
+
+  --font-sans: 'IBM Plex Sans Variable', 'Microsoft YaHei UI', 'Microsoft YaHei', 'PingFang SC',
+    'Noto Sans SC', sans-serif;
+
+  --sidebar-w: 250px;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+
+  /* 负荷等级配色：低于 9h 绿色、9–10h 正常、超过 10h 橙色、超过 13h 红色 */
+  --level-under: #2f7d4f;
+  --level-under-bg: #e5f2e9;
+  --level-under-line: #bfdcc9;
+  --level-normal: #496677;
+  --level-normal-bg: #eef3f6;
+  --level-normal-line: #d2dde3;
+  --level-warning: #b45309;
+  --level-warning-bg: #fdf0dc;
+  --level-warning-line: #f0cf9e;
+  --level-danger: #b42318;
+  --level-danger-bg: #fbe7e4;
+  --level-danger-line: #f0bcb5;
+}
+
+/* 皮肤 2：海盐 —— 深海蓝侧栏 + 钴蓝强调色 + 雾白底 */
+:root[data-theme='ocean'] {
+  --ink-950: #0a1a2e;
+  --ink-900: #10243d;
+  --ink-800: #17314f;
+  --ink-700: #1f4066;
+  --ink-600: #2b5580;
+
+  --accent: #245aa0;
+  --accent-strong: #1a4782;
+  --accent-soft: #e3edf8;
+  --accent-line: #b5cdea;
+  --focus-ring: rgba(36, 90, 160, 0.16);
+  --grid-line: rgba(16, 36, 61, 0.035);
+
+  --sun: #f4b95a;
+  --sun-bright: #ffd089;
+  --sun-soft: rgba(244, 185, 90, 0.15);
+  --sun-glow: rgba(244, 185, 90, 0.1);
+  --sun-shadow: rgba(244, 185, 90, 0.65);
+
+  --paper: #edf2f7;
+  --surface: #ffffff;
+  --surface-2: #f6f9fc;
+  --surface-warm: #fbfaf5;
+  --line: #d5dee8;
+  --line-strong: #b6c5d5;
+  --text: #122133;
+  --text-2: #3f5368;
+  --text-3: #6a7d90;
+  --text-on-dark: #eef4fb;
+  --text-on-dark-2: #9db4cc;
+
+  --sidebar-top: #122c4a;
+  --sidebar-grid: rgba(238, 244, 251, 0.04);
+  --nav-label: #87a3c0;
+  --nav-text: #c5d6e8;
+  --poster-top: #163454;
+  --poster-glow: rgba(70, 140, 200, 0.26);
+
+  --progress: #1f5fa3;
+  --progress-soft: #e1ecf9;
+  --progress-line: #b5cdea;
+
+  --shadow-1: 0 1px 0 rgba(16, 36, 61, 0.03), 0 10px 26px -20px rgba(16, 36, 61, 0.34);
+  --shadow-2: 0 26px 60px -28px rgba(10, 26, 46, 0.48);
+}
+
+/* 皮肤 3：暖砂 —— 墨褐侧栏 + 赭橙强调色 + 暖砂底 */
+:root[data-theme='sunset'] {
+  --ink-950: #241811;
+  --ink-900: #2e2118;
+  --ink-800: #3a2a1e;
+  --ink-700: #4a3526;
+  --ink-600: #5c4432;
+
+  --accent: #a34e1c;
+  --accent-strong: #843c12;
+  --accent-soft: #faeade;
+  --accent-line: #e8c2a4;
+  --focus-ring: rgba(163, 78, 28, 0.16);
+  --grid-line: rgba(46, 33, 24, 0.04);
+
+  --sun: #f2c14e;
+  --sun-bright: #f7cf6a;
+  --sun-soft: rgba(242, 193, 78, 0.14);
+  --sun-glow: rgba(242, 193, 78, 0.09);
+  --sun-shadow: rgba(242, 193, 78, 0.6);
+
+  --paper: #f5f0e7;
+  --surface: #ffffff;
+  --surface-2: #faf7f1;
+  --surface-warm: #fffaf2;
+  --line: #e3d9cb;
+  --line-strong: #cbbba6;
+  --text: #2a1e16;
+  --text-2: #5a4738;
+  --text-3: #7f6c5c;
+  --text-on-dark: #fbf2e8;
+  --text-on-dark-2: #c9b29d;
+
+  --sidebar-top: #3a281b;
+  --sidebar-grid: rgba(251, 242, 232, 0.04);
+  --nav-label: #b3937b;
+  --nav-text: #e2cdbb;
+  --poster-top: #422d1e;
+  --poster-glow: rgba(200, 120, 60, 0.24);
+
+  --progress: #9a4a18;
+  --progress-soft: #f8e8db;
+  --progress-line: #e7c4a8;
+
+  --shadow-1: 0 1px 0 rgba(46, 33, 24, 0.03), 0 10px 26px -20px rgba(46, 33, 24, 0.34);
+  --shadow-2: 0 26px 60px -28px rgba(28, 18, 12, 0.48);
+}

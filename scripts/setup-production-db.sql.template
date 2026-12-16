@@ -1,0 +1,26 @@
+-- 生产 MySQL 初始化模板：请在生产数据库服务器上用 DBA 账号执行，并先替换密码与网段。
+-- 1) 数据库
+CREATE DATABASE IF NOT EXISTS rd_center_tasks CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+
+-- 2) 仅授予应用所需的最小权限集合（含 TRIGGER，用于 work_logs 触发器迁移）
+CREATE USER IF NOT EXISTS 'rd_app'@'10.0.0.%' IDENTIFIED BY '请替换为至少16位强密码';
+GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, DROP, REFERENCES, TRIGGER, CREATE VIEW, SHOW VIEW
+  ON rd_center_tasks.* TO 'rd_app'@'10.0.0.%';
+
+-- 3) 迁移包含 CREATE TRIGGER。若 MySQL 开启 binlog，需要以下任一项：
+--    a. my.ini / my.cnf 的 [mysqld] 中加入：log_bin_trust_function_creators=1（持久化，推荐）
+--    b. 或在当前实例临时执行：SET GLOBAL log_bin_trust_function_creators = 1;
+--    并由 DBA 账号（或具备 SUPER/TRIGGER 的迁移账号）执行首次迁移。
+SET GLOBAL log_bin_trust_function_creators = 1;
+
+FLUSH PRIVILEGES;
+
+-- 4) 在应用服务器配置环境变量（或 appsettings.Production.json）：
+--    ConnectionStrings__Default=Server=mysql-host;Port=3306;Database=rd_center_tasks;User=rd_app;Password=...;MaximumPoolSize=20;ConnectionTimeout=5;DefaultCommandTimeout=30;
+-- 5) 首次启动用引导管理员（执行后请立即关闭）：
+--    BootstrapAdmin__Enabled=true
+--    BootstrapAdmin__Username=admin
+--    BootstrapAdmin__Password=至少8位强密码
+--    BootstrapAdmin__Name=系统管理员
+--    BootstrapAdmin__DepartmentName=研发中心
+-- 6) 首次登录后把 BootstrapAdmin__Enabled 改回 false，并保持 Database__SeedDemoData=false。

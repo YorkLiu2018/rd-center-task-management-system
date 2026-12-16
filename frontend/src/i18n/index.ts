@@ -1,0 +1,86 @@
+import { enMessages } from './en';
+
+export type Locale = 'zh' | 'en';
+
+let runtimeLocale: Locale = 'zh';
+
+export function setRuntimeLocale(locale: Locale): void {
+  runtimeLocale = locale;
+}
+
+export function getRuntimeLocale(): Locale {
+  return runtimeLocale;
+}
+
+export function translateFor(locale: Locale, zh: string, vars?: Record<string, string | number>): string {
+  let text = locale === 'en' ? (enMessages[zh] ?? zh) : zh;
+  if (vars) {
+    for (const [key, value] of Object.entries(vars)) {
+      text = text.split(`{${key}}`).join(String(value));
+    }
+  }
+  return text;
+}
+
+/** 供非 React 工具函数（状态标签、接口错误等）使用的翻译入口，读取当前全局界面语言。 */
+export function translate(zh: string, vars?: Record<string, string | number>): string {
+  return translateFor(runtimeLocale, zh, vars);
+}
+
+const EN_ERROR_MESSAGES: Record<string, string> = {
+  NETWORK_ERROR: 'Unable to reach the server. Check your network and try again.',
+  UNAUTHORIZED: 'Your session has expired. Please sign in again.',
+  INVALID_CREDENTIALS: 'Incorrect username or password, or the account is disabled.',
+  ACCOUNT_DISABLED: 'This account is disabled. Please sign in again.',
+  FORBIDDEN: 'You do not have permission to perform this action.',
+  VALIDATION_ERROR: 'Please check the information you entered and try again.',
+  NOT_FOUND: 'The requested resource was not found.',
+  TASK_NOT_FOUND: 'Task not found.',
+  USER_NOT_FOUND: 'Member not found.',
+  WORK_LOG_NOT_FOUND: 'Work log not found.',
+  DEPARTMENT_NOT_FOUND: 'Department not found.',
+  SECTION_NOT_FOUND: 'Section not found.',
+  INVALID_STATUS: 'Invalid task status.',
+  SAME_STATUS: 'The task is already in that status.',
+  INVALID_STATUS_TRANSITION: 'This status change is not allowed by the workflow.',
+  BLOCKED_REASON_REQUIRED: 'A blocking reason is required.',
+  TASK_HAS_WORK_LOGS: 'Tasks with work logs cannot be deleted. Mark them done instead.',
+  DUE_DATE_IN_PAST: 'Due date cannot be earlier than today.',
+  PARENT_NOT_FOUND: 'Parent task not found.',
+  PARENT_DEPARTMENT_MISMATCH: 'Parent task must belong to the same department as the assignee.',
+  PARENT_CYCLE: 'Parent-child tasks cannot form a cycle.',
+  ASSIGNEE_NOT_FOUND: 'The selected assignee does not exist or is disabled.',
+  SECTION_REQUIRED: 'Please select a section.',
+  SECTION_DEPARTMENT_MISMATCH: 'The selected section does not belong to the department.',
+  SECTION_INACTIVE: 'The selected section is disabled.',
+  DEPARTMENT_INACTIVE: 'The selected department is disabled.',
+  UE_DEPARTMENT_MISMATCH: 'The selected section does not belong to the department.',
+  USERNAME_EXISTS: 'This username is already taken.',
+  LAST_ADMIN: 'At least one active administrator must remain.',
+  CANNOT_DEACTIVATE_SELF: 'You cannot deactivate your own administrator account.',
+  INVALID_RESET_MODE: 'Unsupported password reset mode.',
+  FUTURE_LOG_DATE: 'Work logs cannot be recorded for future dates.',
+  DAILY_HOURS_EXCEEDED: 'Total hours for a single day cannot exceed 24.',
+  INVALID_DATE_RANGE: 'Start date cannot be later than end date.',
+  DATE_RANGE_TOO_LARGE: 'The selected date range is too large. Please narrow it.',
+  FUTURE_DATE: 'Future dates are not available.',
+  INVALID_GRANULARITY: 'Unsupported time granularity.',
+  INVALID_ROLE: 'Invalid role filter.',
+  INVALID_EXPORT_FORMAT: 'Only xlsx and pdf export formats are supported.',
+  INVALID_ACTIVE_FILTER: 'Invalid member status filter.',
+  DEPARTMENT_EXISTS: 'A department with this name already exists.',
+  SECTION_EXISTS: 'A section with this name already exists in the department.',
+  DEPARTMENT_HAS_ACTIVE_USERS: 'This department still has active members. Move them before disabling it.',
+  SECTION_HAS_ACTIVE_USERS: 'This section still has active members. Move them before disabling or moving it.',
+};
+
+export function localizeError(locale: Locale, code: string | undefined, status: number | undefined, fallback: string): string {
+  if (locale === 'zh') return fallback;
+  if (code && EN_ERROR_MESSAGES[code]) return EN_ERROR_MESSAGES[code];
+  if (status === 401) return EN_ERROR_MESSAGES.UNAUTHORIZED;
+  if (status === 403) return EN_ERROR_MESSAGES.FORBIDDEN;
+  if (status === 404) return EN_ERROR_MESSAGES.NOT_FOUND;
+  if (status === 400) return EN_ERROR_MESSAGES.VALIDATION_ERROR;
+  if (status === 409) return fallback;
+  return fallback;
+}

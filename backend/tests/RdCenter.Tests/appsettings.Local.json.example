@@ -1,0 +1,3 @@
+{
+  "TestConnection": "Server=127.0.0.1;Port=3306;Database=rd_center_tasks_test;User=rd_app;Password=<本地测试库密码>;MaximumPoolSize=20;ConnectionTimeout=5;DefaultCommandTimeout=30;"
+}

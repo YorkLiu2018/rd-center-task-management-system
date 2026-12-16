@@ -1,0 +1,8 @@
+{
+  "ConnectionStrings": {
+    "Default": "Server=127.0.0.1;Port=3306;Database=rd_center_tasks;User=rd_app;Password=<本地数据库密码>;MaximumPoolSize=20;ConnectionTimeout=5;DefaultCommandTimeout=30;"
+  },
+  "Jwt": {
+    "Secret": "<至少32字节的随机密钥，仅用于本地开发>"
+  }
+}
