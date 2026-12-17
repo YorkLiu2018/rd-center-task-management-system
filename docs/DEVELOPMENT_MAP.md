@@ -358,6 +358,15 @@ in_progress ──▶ todo
 
 Excel 工作簿 4 个工作表：`会议纪要`（日期 / 标题 / 类型 / 部门 / 科室 / 项目 / 地点 / 参会人 / 创建人 / 内容 / 决议 / 待办总数 / 未关闭待办）、`待办事项`（会议日期 / 标题 / 待办 / 说明 / 负责人 / 部门 / 科室 / 直接领导 / 间接领导 / 截止日期 / 状态 / 最新进展 / 创建时间 / 关闭时间）、`待办进展`（会议日期 / 标题 / 待办 / 负责人 / 变更前状态 / 变更后状态 / 进展说明 / 更新人 / 更新时间）、`导出说明`（期间 / 筛选条件 / 会议数 / 待办数）。Word 报告以 A4 文档输出同样信息的可读排版，英文导出将类型 / 状态翻译为英文。
 
+### 6.12 升级与数据保留规则（防丢数据）
+
+- **根因约定**：升级只能执行 EF 增量迁移（新增表/列/索引/数据回填），不得删除或清空既有业务数据；`reset-demo-data.sql` 仅用于本地空库演示/自动化测试，并在脚本开头执行安全检查：存在非演示成员（演示账号及 `e2epwd` 之外）或非演示项目（演示项目代号及 `E2E-PRJ` 之外）时通过无效表名报错中止，不执行任何 TRUNCATE。
+- **迁移前自动备份（`DatabaseBackup`）**：`DatabaseInitializer.MigrateAsync` 先检查 `GetPendingMigrations()`；若存在待执行迁移且数据库已有表结构（`information_schema.tables` 数量 > 0），自动查找 `mysqldump`（配置 `Database:MysqldumpPath` / 环境变量 `MYSQLDUMP_EXE` / 默认 MySQL 安装路径 / PATH），执行 `--single-transaction --no-tablespaces --triggers --set-gtid-purged=OFF --databases <db>` 生成 `<db>-before-migration-<N>m-<yyyyMMdd-HHmmss>.sql`；目录取 `Database:BackupDirectory`，默认 Windows 为 `C:\ProgramData\RdCenterTaskManagement\backups`；保留最近 `Database:BackupRetention`（默认 20）份。备份失败默认抛出异常中止启动（`Database:AllowMigrateWithoutBackup=true` 可显式放行）；空库 / 无迁移 / 无法读取迁移历史（新库）直接继续迁移。
+- **种子守卫（`DemoDataSeeder`）**：仅当成员、部门、任务、工时、项目、负荷分组、会议纪要、系统设置计数全部为 0 时才写入演示数据；存在任意业务数据时只记录日志（含各表数量）后返回，绝不覆盖或清空。
+- **本地安全升级**：`upgrade-system.bat` → `scripts/upgrade-local.ps1`（前置 `scripts/backup-database.ps1`）流程：启动本地 MySQL → mysqldump 备份到仓库 `backups/`（失败中止）→ 统计升级前核心表行数 → 仅停止本地 API（按 `logs/api.pid`，不停止 MySQL）→ `scripts/build-release.ps1 -SkipNpmInstall` 构建前端与发布后端（`-SkipBuild` 可跳过）→ `start-system.bat --no-browser` 启动新版本并等待 `/api/health` → 统计升级后行数并校验所有核心表行数不得少于升级前，异常则提示恢复命令。`start-system.bat` 设置 `Database__BackupBeforeMigrate=true` 与 `Database__BackupDirectory=%ROOT%backups`。
+- **安装包升级**：`installer/install-service.ps1` 在对数据库执行任何 `CREATE/ALTER USER/GRANT` 之前，以 MySQL 管理员账号查询 `information_schema.tables`；若已有表，则调用同目录 `mysqldump.exe` 备份到 `C:\ProgramData\RdCenterTaskManagement\backups\<db>-before-upgrade-<时间>.sql`，失败则抛错中止安装；备份旧 `appsettings.Production.json` 并尽量沿用原 `Jwt.Secret`（保留已登录会话）；生成的 `appsettings.Production.json` 包含 `BackupBeforeMigrate=true`、`AllowMigrateWithoutBackup=false`、`BackupDirectory`、`BackupRetention=20`；安装 SQL 只有 `CREATE DATABASE IF NOT EXISTS` / `GRANT` / `SET GLOBAL`，无 `DROP` / `TRUNCATE`；卸载只删除服务、防火墙与程序文件，保留数据库与 ProgramData 备份。
+- **恢复**：`mysql -h <host> -P <port> -u root -p < "<backup>.sql"`（备份使用 `--databases` 自带 CREATE DATABASE / USE）。
+
 ### 7.7 报告项目维度
 
 系统报表 `ReportQuery.ProjectId` 在筛选成员（部门 / 科室 / 人员 / 角色）基础上，进一步将任务与工时限定为该项目的任务 / 工时；响应新增 `projects[]`（`ReportProjectRow`：客户名称、项目代号、项目编号、人数、任务数、已完成、计划工时、实际工时、工时记录数），仅包含有归属项目的任务与工时；任务 / 工时明细带项目展示字符串 `客户名称 · 项目代号 · 项目编号`。Excel 新增「按项目 / By Project」工作表（共 8 个）并在任务 / 工时明细中增加「项目」列；PDF 增加「按项目统计」段与明细项目列。
@@ -557,7 +566,7 @@ Provider 顺序：`QueryClientProvider > PreferencesProvider > ToastProvider > A
 
 ## 10. 测试与验证地图
 
-### 10.1 后端（`backend/tests/RdCenter.Tests`，93 通过：57 单元 + 36 集成）
+### 10.1 后端（`backend/tests/RdCenter.Tests`，97 通过：57 单元 + 40 集成）
 
 - Unit：`PasswordHasherTests`、`TaskStatusesTests`、`WorkloadCalculatorTests`（哈希、状态机、计划工时公式/边界/工作日/逾期/已完成）、`LoadLevelsTests`（9 个用例：阈值 8.99/9/10/10.01/13/13.01/60 与等级排序）。
 - Integration（真实 MySQL `rd_center_tasks_test`，`TestInfrastructure` 每次重置表并建基线部门/科室/用户；`BaselineSeed` 含 `DeptDevId/DeptQaId/SectionDevId/SectionQaId/AdminId/ManagerId/AliceId/BobId/Manager2Id/GraceId`）：
@@ -573,6 +582,7 @@ Provider 顺序：`QueryClientProvider > PreferencesProvider > ToastProvider > A
   - `TrendAndReportTests`（2）：个人趋势 day/week/month/year 与校验；系统报表全部筛选、月/年/custom、Excel 中英文（ClosedXML 读回工作表与内容）、PDF 中英文（文件头与大小）、错误码。
   - `InitialHintTests`（2）：首次登录默认密码提示（Demo@123 / Admin@123）与改密后消失；非管理员不计入提示。
   - `ProjectAndLoadTests`（4）：项目管理员配置/唯一性/公开选项/停用与任务关联/工时项目过滤；负荷分组 CRUD、批量成员与创建者/管理员权限；负荷日阈值（60/14 danger、12/11 warning、10/9 normal、8/4 under）、任务数、分页粒度、默认排序、分组 / 项目 / 科室筛选与错误码；系统报表项目筛选、按项目统计与 Excel/PDF 项目列导出。
+  - `UpgradePreservationTests`（4）：已有业务数据（成员/组织/任务/项目）时 `DemoDataSeeder` 跳过且自定义数据保留；`DatabaseBackup.ForceBackupAsync` 生成包含 `CREATE TABLE` 与 `INSERT INTO users` 的有效 SQL；模拟迁移历史缺少最后一项时 `BackupBeforePendingMigrationsAsync` 自动备份并返回 `PendingMigrations=1`；`DatabaseInitializer.MigrateAsync` 在结构已最新时保留既有任务与成员且不产生备份。
   - `Round4Tests`（4）：N+1/N+2 领导设置 / 不能是自己 / 按领导筛选 / search-ids 权限 / 批量修改（含 selectAll 按筛选）/ 批量停用后不能登录 / 管理员保护；部门 / 科室 / 项目配置批量启停与排序、启用成员保护与参数校验；会议纪要创建携带多负责人待办 / 筛选仅返回匹配待办 / 本人与直接间接下属待办看板 / 负责人更新状态与进展 / 越权 403 / 关闭锁定与创建者重开 / 追加团队待办 / 校验错误 / Excel 四工作表与 Word docx 读回 / 删除权限与级联；工时日志、工时汇总、负荷管理、系统报表高级查询与看板概览领导字段。
 
 ### 10.2 前端单测（`frontend/src/**/*.test.*`，7 文件 39 通过）
@@ -713,6 +723,13 @@ cd backend && dotnet publish src/RdCenter.Api/RdCenter.Api.csproj -c Release -o 
 - 安装包内载荷为自包含 win-x64 发布（`dist/installer-app`），修改后端或前端后必须重新执行 `scripts\build-installer.ps1` 再分发。
 - 勿在自动化环境中未经确认地静默执行安装程序（会注册自启动服务、写防火墙、创建数据库账号）；应在管理员交互环境中验证安装 / 卸载。
 
+### 11.16 升级新版本 / 修改迁移时的数据保护
+
+- 新版本只允许新增 EF 迁移，不要修改已发布迁移或写包含 `DROP/TRUNCATE/DELETE` 业务数据的迁移；新增业务表须带 `department_id` 与可空外键（SET NULL）以兼容存量数据。
+- 若需改动已有列类型/重命名，先在迁移里做回填与新列双写，再在后续版本清理，并保持升级前自动备份开启。
+- 本地验证升级：先备份，使用非破坏性的构建/重启流程；切勿对保存真实数据的 `rd_center_tasks` 执行 `reset-demo-data.sql`。自动化 E2E 测试如需重置，只应使用空的开发/演示数据库或单独测试库。
+- 修改启动/安装逻辑后运行：`dotnet test backend/RdCenter.sln --filter UpgradePreservationTests`；并用 PowerShell 语法解析检查 `scripts/backup-database.ps1`、`scripts/upgrade-local.ps1`、`installer/install-service.ps1`。
+
 ## 12. 设计决策记录（为什么这样选）
 
 | 决策 | 选择 | 理由 |
@@ -737,6 +754,7 @@ cd backend && dotnet publish src/RdCenter.Api/RdCenter.Api.csproj -c Release -o 
 | 成员批量修改作用域 | 支持 `ids` 与 `selectAll + 当前筛选`；前端另提供 `search-ids` 支持反选 | 满足“针对查询出来的条目批量选择和反选”；避免分页遗漏；批次数量以管理员操作范围可控为前提 |
 | 会议纪要导出 | Excel 使用 ClosedXML（4 表），Word 使用 OpenXML 手工构建 .docx（不引入额外文档库） | ClosedXML 已依赖 OpenXML；满足 Excel 与 Word 双格式且无新增原生依赖 |
 | Windows 安装包 | Inno Setup + 自包含 win-x64 + PowerShell 初始化脚本 + Windows 服务宿主 | 目标服务器无需安装 .NET；向导收集 MySQL / 管理员 / 端口后一键完成建库、服务、防火墙与健康检查，支持静默参数 |
+| 升级数据保护 | 迁移前自动 mysqldump 备份（默认备份失败即中止）+ 种子仅空库写入 + 安装包升级强制备份并保留 JWT + 本地升级脚本前后行数校验 + reset 脚本非演示数据守卫 | 用户需持续迭代版本；必须保证上一版本成员、任务、工时、项目、会议等数据在升级后完整继承与展示 |
 
 ## 13. 已知边界、技术债与后续路线
 
@@ -772,12 +790,13 @@ cd backend && dotnet publish src/RdCenter.Api/RdCenter.Api.csproj -c Release -o 
 
 ### 验证记录（第四轮完成时）
 
-- 后端：`dotnet test backend/RdCenter.sln` → **93 通过 / 0 失败**（57 单元 + 36 集成，真实 MySQL；含 Round4Tests 4 个集成用例）。
+- 后端：`dotnet test backend/RdCenter.sln` → **97 通过 / 0 失败**（57 单元 + 40 集成，真实 MySQL；含 Round4Tests 4 个集成用例与 UpgradePreservationTests 4 个升级数据保护用例）。
 - 前端：`npm run typecheck` 通过；`npm test` → **39 通过 / 0 失败**（7 文件）；`npm run build` 通过。
 - 端到端：`node e2e/smoke.mjs` → **SMOKE PASSED**（无浏览器控制台错误）；`node e2e/round4.mjs` → **ROUND4 SMOKE PASSED**（无浏览器控制台错误，Excel / Word 真实下载，45 张截图输出）。
 - 开发库：重置后由 `DemoDataSeeder` 灌入 4 部门 / 10 科室 / 4 客户项目 / 2 负荷分组 / 15 成员（含 N+1/N+2 领导）/ 36 任务 / 28 条工时 / 4 会议纪要 / 10 待办。
 - 发布：`dist/publish` 与 zip 重建并通过 Production 单站点冒烟；自包含安装载荷 `dist/installer-app` 通过 Production 冒烟。
 - 安装包：`dist/RdCenterTaskManagement-Setup-1.0.0.exe` 编译成功（约 48 MB）；`install-service.ps1` / `uninstall-service.ps1` 通过 PowerShell 语法解析；**未在本机执行实际安装向导**（自动化环境安全策略禁止执行带提权、服务、防火墙与 ExecutionPolicy 绕过动作的安装程序），需管理员手动验证安装 / 卸载。
+- 数据安全修复（第五轮）：从 MySQL binlog 恢复此前被误清空的用户数据（新增成员 汤兴春/杨瀚海、4 个客户项目、5 个任务及其流转与 3 条工时、部门/科室/成员改名与 1 名成员调科室等）；新增 `DatabaseBackup`、种子守卫、`upgrade-local.ps1`、`backup-database.ps1`、`upgrade-system.bat`、安装包升级备份、`reset-demo-data.sql` 守卫；后端测试 **97 通过 / 0 失败**。
 
 ### 本轮产出的关键文档
 

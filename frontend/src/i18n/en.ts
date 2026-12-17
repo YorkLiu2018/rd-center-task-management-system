@@ -1241,4 +1241,6 @@ export const enMessages: Record<string, string> = {
   "间接领导（N+2）": "Indirect Leader (N+2)",
   "项目组会议": "Project Team Meeting",
   "项目组会议建议关联客户项目。": "Linking a customer project is recommended for project team meetings.",
+  "升级新版本会丢失已有数据吗？": "Will upgrading to a new version lose existing data?",
+  "不会。升级只执行数据库增量迁移，不会清空或覆盖已有成员、任务、工时、项目与会议纪要；迁移前系统会自动备份数据库，Windows 安装包升级也会先备份。请使用 Windows 安装包覆盖安装或本地 upgrade-system.bat 升级，切勿执行开发测试用的数据重置脚本。": "No. Upgrades only run incremental database migrations and never clear or overwrite existing members, tasks, work logs, projects or meeting minutes. The system automatically backs up the database before migration, and the Windows installer also backs up before upgrading. Upgrade via the Windows installer (in-place) or the local upgrade-system.bat, and never run development reset scripts on real data.",
 };

@@ -17,9 +17,22 @@ public static class DemoDataSeeder
     public static async Task SeedAsync(IServiceProvider services, ILogger logger, CancellationToken ct = default)
     {
         var db = services.GetRequiredService<AppDbContext>();
-        if (await db.Users.AnyAsync(ct))
+        // 数据保护：只要数据库中存在任何业务数据（成员/组织/任务/工时/项目/负荷分组/会议纪要/系统设置），
+        // 就绝不写入演示数据，更不会清空或覆盖已有数据。演示数据仅在全新空库首次启动时初始化。
+        var existingUsers = await db.Users.CountAsync(ct);
+        var existingDepartments = await db.Departments.CountAsync(ct);
+        var existingTasks = await db.Tasks.CountAsync(ct);
+        var existingLogs = await db.WorkLogs.CountAsync(ct);
+        var existingProjects = await db.Projects.CountAsync(ct);
+        var existingMeetingMinutes = await db.MeetingMinutes.CountAsync(ct);
+        var existingLoadGroups = await db.LoadGroups.CountAsync(ct);
+        var existingSettings = await db.SystemSettings.CountAsync(ct);
+        if (existingUsers > 0 || existingDepartments > 0 || existingTasks > 0 || existingLogs > 0 || existingProjects > 0
+            || existingMeetingMinutes > 0 || existingLoadGroups > 0 || existingSettings > 0)
         {
-            logger.LogInformation("数据库已存在用户，跳过演示数据初始化。");
+            logger.LogInformation(
+                "检测到数据库已有业务数据（成员 {Users}、部门 {Departments}、任务 {Tasks}、工时 {Logs}、项目 {Projects}、负荷分组 {LoadGroups}、会议纪要 {Meetings}、系统设置 {Settings}），保留现有数据，跳过演示数据初始化。",
+                existingUsers, existingDepartments, existingTasks, existingLogs, existingProjects, existingLoadGroups, existingMeetingMinutes, existingSettings);
             return;
         }
 

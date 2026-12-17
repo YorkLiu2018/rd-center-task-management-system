@@ -64,11 +64,14 @@ docs/
   DEVELOPMENT_MAP.md         开发环节与细节地图（维护入口）
   DEPLOYMENT.md              Windows Server + IIS / 安装包部署手册
   screenshots/               真实浏览器截图（45 张，覆盖四轮功能）
+backups/                     本地升级/迁移前自动生成的数据库备份（不提交 Git）
 scripts/
   start-local-mysql.ps1      启动 D:\TOOLS 下的本地 MySQL
   setup-local-db.sql         本地开发/测试库与账号初始化
   setup-production-db.sql.template  生产库最小权限模板
-  reset-demo-data.sql        清空本地演示数据（含 sections / system_settings / projects / load_groups，重启 API 后自动重灌）
+  reset-demo-data.sql        仅本地演示/测试用的空库重置脚本（带非演示数据保护检查；升级禁止使用）
+  backup-database.ps1        使用 mysqldump 备份数据库（升级/迁移前自动保护）
+  upgrade-local.ps1 / upgrade-system.bat  本地安全升级：备份数据库 -> 构建新版本 -> 增量迁移 -> 校验数据未减少
   verify.ps1                 一键跑后端测试 + 前端单测 + 构建
   build-release.ps1          一键构建前端并发布后端到 dist/publish + zip
   build-installer.ps1        一键构建 Windows 安装包（自包含载荷 + Inno Setup 编译）
@@ -158,11 +161,36 @@ npm run dev
 
 **首次登录默认密码提示**：只要存在启用中的管理员仍在使用内置默认初始密码（演示数据 `Demo@123`，生产 `BootstrapAdmin` 未配置密码时的默认初始密码 `Admin@123`），登录页会自动显示「首次登录默认管理员」提示卡片（账号、默认密码、一键填入按钮）。管理员登录后在「成员管理」修改自己的密码后，该提示自动消失。生产环境可在 `BootstrapAdmin:Password` 指定自定义初始密码（此时不显示默认密码提示）。
 
-### 重置演示数据
+### 升级新版本（保留已有数据）
+
+**日常升级请使用根目录 `upgrade-system.bat`（或 Windows 安装包覆盖安装），不要执行 `reset-demo-data.sql`。**
+
+`upgrade-system.bat` 执行 `scripts\upgrade-local.ps1`，流程为：
+1. 读取 `local-env.bat` / `appsettings.Local.json` 的数据库连接，确保 MySQL 运行；
+2. 用 `mysqldump` 在 `backups\` 生成升级前完整备份（失败即中止升级）；
+3. 统计升级前成员 / 任务 / 工时 / 项目 / 会议纪要 / 部门 / 科室数量；
+4. 仅停止本地 API（不停止 MySQL、不执行任何清空/重置脚本），构建前端与发布后端（`-SkipBuild` 可跳过构建）；
+5. 通过 `start-system.bat` 启动新版本，应用启动时如存在待执行迁移会**再次自动备份**后执行 EF 增量迁移；
+6. 统计升级后数据数量并校验不得少于升级前，任何减少都会报错并提示用备份恢复。
+
+数据保护机制：
+- 应用启动迁移前（`DatabaseBackup`）：数据库已有表结构且存在待执行迁移时，自动调用 `mysqldump` 备份到 `Database:BackupDirectory`（本地为 `backups\`，服务/安装包为 `C:\ProgramData\RdCenterTaskManagement\backups\`），默认保留最近 20 份；备份失败默认中止启动（`Database:AllowMigrateWithoutBackup=true` 才可跳过）。
+- 演示种子（`DemoDataSeeder`）：仅当成员、部门、任务、工时、项目、负荷分组、会议纪要、系统设置**全部为空**时才写入演示数据；只要存在任何已有业务数据就跳过并记录日志，不会覆盖或清空。
+- 安装包升级：安装脚本在修改数据库前检测已有表结构并强制 `mysqldump` 备份（失败中止安装），保留原 JWT 密钥（避免全员退出登录）并备份旧 `appsettings.Production.json`；不执行任何 `DROP`/`TRUNCATE`。
+- `reset-demo-data.sql` 增加了安全检查：发现非演示成员（演示账号及测试账号 `e2epwd` 之外）或非演示项目时立即报错中止，不再清空数据；仅用于开发/自动化测试空库。
+
+从备份恢复（示例）：
+```powershell
+& "D:\TOOLS\MySQL\MySQL Server 8.0\bin\mysql.exe" -h 127.0.0.1 -P 3306 -u root -p < backups\rd_center_tasks-before-upgrade-YYYYMMDD-HHMMSS.sql
+```
+
+### 重置演示数据（仅开发/测试空库使用，非升级步骤）
 
 ```powershell
 & "D:\TOOLS\MySQL\MySQL Server 8.0\bin\mysql.exe" -h 127.0.0.1 -P 3306 -u rd_app -p < scripts\reset-demo-data.sql   # 按提示输入本地 rd_app 密码
 ```
+
+> 警告：该脚本只适用于本地开发 / 自动化测试的演示空库；若库中存在非演示成员或项目会被安全检查拒绝执行。**切勿在真实数据或升级过程中使用。**
 
 然后重启后端（Development 环境且数据库无任何用户时会重新灌入演示数据）。脚本同时清空 `meeting_todo_logs`、`meeting_todos`、`meeting_minutes`、`sections`、`system_settings`、`projects`、`load_groups` 与 `load_group_members`。
 
@@ -170,9 +198,9 @@ npm run dev
 
 | 验证项 | 命令 | 结果 |
 | --- | --- | --- |
-| 后端单元 + 集成测试 | `dotnet test backend/RdCenter.sln` | **93 通过 / 0 失败**（57 纯单元 + 36 集成，真实 MySQL 测试库 + 触发器 + WebApplicationFactory；新增 N+1/N+2 领导与成员批量修改、配置批量操作、会议纪要与待办全流程 / 权限 / 看板 / Excel & Word 导出读回、工时 / 汇总 / 负荷 / 报表高级查询与看板领导字段） |
+| 后端单元 + 集成测试 | `dotnet test backend/RdCenter.sln` | **97 通过 / 0 失败**（57 纯单元 + 40 集成，真实 MySQL 测试库 + 触发器 + WebApplicationFactory；含 N+1/N+2 领导与成员批量修改、配置批量操作、会议纪要与待办全流程 / 权限 / 看板 / Excel & Word 导出读回、工时 / 汇总 / 负荷 / 报表高级查询、看板领导字段；新增 `UpgradePreservationTests` 4 项：已有数据时跳过演示种子、强制备份生成可恢复 SQL、存在待执行迁移时自动备份、迁移初始化保留既有数据） |
 | 前端单元测试 | `cd frontend && npm test` | **39 通过 / 0 失败**（7 个测试文件，含 TrendChart、项目格式化、负荷默认范围与季度周期标签、中英文 / 错误码本地化；新增约 250 条英文文案，共约 1140 条） |
-| 前端类型检查与构建 | `cd frontend && npm run typecheck && npm run build` | 通过，产物 `frontend/dist`（JS 约 776 KB / gzip 约 226 KB，CSS 约 119 KB / gzip 约 21 KB） |
+| 前端类型检查与构建 | `cd frontend && npm run typecheck && npm run build` | 通过，产物 `frontend/dist`（JS 约 777 KB / gzip 约 227 KB，CSS 约 119 KB / gzip 约 21 KB） |
 | 端到端冒烟（真实 Chrome） | `cd frontend && node e2e/smoke.mjs`；`node e2e/round4.mjs` | 两套脚本均通过且无浏览器控制台错误：`smoke.mjs` 覆盖前三轮主链路并刷新既有截图；`round4.mjs` 覆盖敏捷看板独立会议纪要与待办看板（本人维护 / 领导可见下属）、工时日志 / 工时汇总 / 负荷管理 / 系统报表高级查询、会议纪要新建 / 过滤团队并批量指派待办 / 维护关闭 / **Excel 与 Word 真实下载**、成员 N+1/N+2 领导列 / 高级查询 / 全选筛选结果并批量修改、系统配置搜索 / 全选 / 批量设置排序、英文导航；截图输出 `docs/screenshots/`（45 张，新增 40–45） |
 | 发布产物单站点冒烟 | 见 `docs/DEPLOYMENT.md` | `dist/publish` 与自包含安装载荷在 Production 模式下验证：`/`、`/board`、`/meetings`、`/load`、`/guide` 等 SPA 回退、登录、会议 / 看板 / 项目 / 负荷接口、会议 Word 导出、静态资源缓存头、`/api/*` 404 JSON |
 | Windows 安装包 | `scripts\build-installer.ps1` / `ISCC.exe installer\RdCenterTaskManagement.iss` | 编译通过，生成 `dist/RdCenterTaskManagement-Setup-1.0.0.exe`（约 48 MB，内置自包含 .NET 8 运行时）；安装脚本通过 PowerShell 语法检查；**未在本机实际运行安装向导**（当前自动化环境禁止执行带提权/服务/防火墙/ExecutionPolicy 绕过动作的安装程序），需由管理员双击交互完成或按 `installer\README-INSTALL.txt` 验证 |
@@ -183,7 +211,7 @@ npm run dev
 powershell -ExecutionPolicy Bypass -File scripts\verify.ps1
 ```
 
-端到端测试前置：本地 MySQL 运行中、后端以 Development 全新演示数据运行在 :5080、Vite 运行在 :5173。`smoke.mjs` 会写入 E2E 任务 / 工时、`e2epwd` 成员与 `E2E-PRJ` 项目；`round4.mjs` 会新建会议与待办、清空 Grace 的直接领导、修改电子硬件部排序；若要可重复的干净环境与干净演示库，先执行「重置演示数据」再启动后端（两套脚本建议各自在干净演示库上运行）。
+端到端测试前置：本地 MySQL 运行中、后端以 Development 全新演示数据运行在 :5080、Vite 运行在 :5173。`smoke.mjs` 会写入 E2E 任务 / 工时、`e2epwd` 成员与 `E2E-PRJ` 项目；`round4.mjs` 会新建会议与待办、清空 Grace 的直接领导、修改电子硬件部排序。**E2E 与「重置演示数据」仅可在空的本地演示/测试数据库上使用**：若数据库包含真实或自定义业务数据，请勿执行（`reset-demo-data.sql` 的安全检查会拒绝清空非演示数据）；需要测试时可使用独立数据库或在全新空库环境中运行。
 
 ## Windows 安装包（一键部署）
 
@@ -229,6 +257,7 @@ powershell -ExecutionPolicy Bypass -File scripts\build-release.ps1
 - **N+1 / N+2 领导**：`users.direct_leader_id` 与 `users.indirect_leader_id` 为指向 `users.id` 的可空外键（`ON DELETE SET NULL`），不能配置为本人；成员停用或改角色后其作为领导的引用保留。领导关系用于：敏捷看板「仅看我的下属」筛选、负荷管理与成员管理高级筛选、会议待办看板向直接 / 间接领导呈现下属待办进展。
 - **批量操作**：成员管理支持勾选本页 / 全选当前筛选结果（服务端返回全部匹配 ID）/ 反选 / 清空后批量修改部门与科室、角色、启用状态、N+1/N+2 领导；保留不能停用自己与至少一名启用管理员保护；调部门 / 科室同步历史任务、工时与看板归属。系统配置的部门 / 科室 / 项目支持搜索、全选查询结果 / 反选后批量启停与批量设置排序；停用仍存在启用成员的部门 / 科室会被拒绝。
 - **会议纪要与待办**：`meeting_minutes`（部门 / 科室 / 项目组 / 其它类型，带 `department_id`、可空 `section_id` / `project_id`）、`meeting_todos`（负责人、截止日期、状态 open / in_progress / done / closed、最新进展、关闭时间）、`meeting_todo_logs`（追加式进展记录）。所有登录用户可查看；会议纪要仅创建者或管理员可修改 / 删除 / 加待办 / 删待办；待办仅负责人、会议创建者或管理员可维护内容与状态，关闭后锁定（仅创建者或管理员可重新打开）。导出 Excel 为 3 个业务工作表（会议纪要 / 待办事项 / 待办进展）+ 导出说明；导出 Word 为 `.docx`；文件名为 `beichen-meetings-yyyyMMdd-HHmm.xlsx|.docx`。
+- **数据升级与保留**：升级只执行 EF 增量迁移，不删除任何业务表/数据；迁移前自动 `mysqldump` 备份（应用启动 + 安装脚本双重备份），备份失败默认中止升级；`DemoDataSeeder` 仅在全新空库写入演示数据；`upgrade-system.bat` 负责本地安全升级并在升级前后对比核心表数据量；`reset-demo-data.sql` 仅用于空库演示/测试且带非演示数据拦截。
 - **模块命名约定**：一级功能模块统一为四字命名（敏捷看板 / 会议纪要 / 任务管理 / 工时日志 / 工时汇总 / 负荷管理 / 系统报表 / 成员管理 / 系统配置 / 使用说明 / 联系我们）。
 - **组织归属**：`users`、`tasks`、`work_logs`、`task_status_history`、`board_snapshots` 全部带 `department_id` 并冗余 `section_id`；任务部门 / 科室由负责人决定；成员调部门或科室时在事务内同步历史数据归属。
 - **无状态**：JWT 不依赖 Session；每次请求回查账号启用状态与 `token_version`，停用或改密 / 复位密码后旧令牌立即失效；不落本地上传文件。角色为最小模型：管理员 / 部门经理 / 成员。

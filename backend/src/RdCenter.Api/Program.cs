@@ -191,7 +191,11 @@ using (var scope = app.Services.CreateScope())
     var configuration = services.GetRequiredService<IConfiguration>();
     if (configuration.GetValue("Database:AutoMigrate", true))
     {
-        await DatabaseInitializer.MigrateAsync(services, logger);
+        await DatabaseInitializer.MigrateAsync(services, logger, configuration);
+    }
+    else
+    {
+        logger.LogInformation("Database:AutoMigrate=false，跳过启动自动迁移，现有数据保持不变。");
     }
     await BootstrapAdminSeeder.EnsureAsync(services, configuration, logger);
     if (configuration.GetValue("Database:SeedDemoData", false))

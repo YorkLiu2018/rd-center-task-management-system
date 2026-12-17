@@ -29,21 +29,41 @@
     /ADMINUSER=admin /ADMINNAME=系统管理员 /ADMINPASSWORD=YourAdminPassword
 注意：/DBPASSWORD 不能包含分号、单引号、双引号或换行；安装日志见 <安装目录>\install.log。
 
-四、日常运维
+四、数据保留与升级（重要）
+本系统升级只做增量迁移，绝不会清空或覆盖上一版本的成员、任务、工时、项目、负荷分组、会议纪要等数据：
+- 覆盖安装 / 运行新版安装包时：安装脚本会先检查目标数据库是否已有表结构；如已有数据，会先使用
+  mysqldump 自动完整备份到 C:\ProgramData\RdCenterTaskManagement\backups\
+  （文件名 <数据库名>-before-upgrade-<时间>.sql），备份失败将中止安装而不是冒险继续。
+- 现有 appsettings.Production.json 会先备份为 appsettings.Production-before-upgrade-<时间>.json，
+  并尽量沿用原 JWT 密钥，避免升级后全员被强制退出登录。
+- 应用启动时如检测到待执行的数据库迁移，会再次自动备份数据库到
+  C:\ProgramData\RdCenterTaskManagement\backups\，然后执行 EF 增量迁移；备份失败默认中止启动。
+- 安装脚本执行 CREATE DATABASE IF NOT EXISTS / 授权等操作，不会 DROP 数据库或表；升级时请保持
+  数据库名、主机与端口与原版本一致（默认 rd_center_tasks，可直接沿用向导默认值）。
+- 演示数据仅在新装且数据库完全为空时写入；已有任何成员/任务/工时/项目/会议数据时不会写入演示数据。
+- 卸载：控制面板 / 设置 → 应用 → 研发中心北辰管理系统（或开始菜单卸载快捷方式）。
+  卸载会停止并删除 Windows 服务、删除防火墙规则与程序文件，但不会删除 MySQL 数据库中的数据，
+  也不会删除 C:\ProgramData\RdCenterTaskManagement\backups\ 下的备份。
+- 从备份恢复：在 MySQL 服务器执行
+    mysql -h <主机> -P <端口> -u root -p < "C:\ProgramData\RdCenterTaskManagement\backups\<备份文件>.sql"
+  恢复后重启 Windows 服务：sc stop RdCenterTaskManagement & sc start RdCenterTaskManagement
+
+五、日常运维
 - 服务管理：services.msc 查看 "RdCenter Task Management System"；或使用
   sc stop RdCenterTaskManagement / sc start RdCenterTaskManagement
 - 访问地址：http://<服务器IP>:<端口>
 - 配置文件：<安装目录>\appsettings.Production.json（包含数据库连接、JWT 密钥等敏感信息，
   安装程序已限制为 SYSTEM 只读、Administrators 完全控制；修改后需重启服务）
-- 卸载：控制面板 / 设置 → 应用 → 研发中心北辰管理系统（或开始菜单卸载快捷方式）。
-  卸载会停止并删除 Windows 服务、删除防火墙规则，但不会删除 MySQL 数据库中的数据。
-- 升级：运行新版安装包，选择相同安装目录即可；升级前会先停止旧服务，数据库结构由应用启动时自动迁移。
+- 数据库备份目录：C:\ProgramData\RdCenterTaskManagement\backups\（仅 SYSTEM 与 Administrators 可访问）
 
-五、常见问题
+六、常见问题
 - 未找到 mysql.exe：请安装 MySQL 8 并确保 mysql.exe 位于 PATH 或默认安装目录
   （C:\Program Files\MySQL\MySQL Server 8.0\bin\mysql.exe），或设置环境变量 MYSQL_EXE。
 - 数据库初始化失败：确认 MySQL 管理员账号密码正确、账号具备授权权限，且 MySQL 配置允许创建触发器
   （安装程序会尝试执行 SET GLOBAL log_bin_trust_function_creators = 1）。
 - 服务启动失败：查看 <安装目录>\install.log 与 Windows 事件查看器；确认端口未被占用、MySQL 可连接。
+- 升级后看不到旧数据：请确认升级时填写的数据库名/主机/端口与原版本一致（默认 rd_center_tasks）；
+  安装脚本不会删除旧库数据，可在 C:\ProgramData\RdCenterTaskManagement\backups\ 查找升级前备份。
+- 备份失败中止：确认 mysqldump.exe 存在（通常与 mysql.exe 同目录）且 MySQL 管理员账号可读取该库。
 - 首次登录提示：安装向导显式设置了管理员密码，登录页不会显示默认密码提示；如忘记管理员密码，可由
   数据库管理员使用另一管理员账号在成员管理中复位，或重新运行安装程序并填写新管理员密码（仅当库中无用户时生效）。

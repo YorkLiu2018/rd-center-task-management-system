@@ -103,6 +103,8 @@ set "ASPNETCORE_ENVIRONMENT=Development"
 set "ASPNETCORE_URLS=http://localhost:%API_PORT%"
 set "Database__AutoMigrate=true"
 set "Database__SeedDemoData=true"
+set "Database__BackupBeforeMigrate=true"
+set "Database__BackupDirectory=%ROOT%backups"
 set "BootstrapAdmin__Enabled=false"
 
 del /q "%LOG_DIR%\api.log" "%LOG_DIR%\api.err.log" "%LOG_DIR%\api.pid" >nul 2>&1
@@ -134,7 +136,8 @@ if "%OPEN_BROWSER%"=="1" (
 )
 echo.
 echo 系统已就绪：%API_URL%
-echo 演示账号：admin / manager / alice / hwmanager 等，密码均为 Demo@123
+echo 数据保护：升级仅执行增量迁移，迁移前自动备份到 backups\ 目录；已有成员/任务/工时/会议数据不会被清空或覆盖。
+echo 演示账号（仅空库首次初始化时写入）：admin / manager / alice / hwmanager 等，密码均为 Demo@123
 echo 说明：后端 API 同时托管前端页面，无需单独启动 Vite；关闭本窗口不会停止服务。
 echo 停止服务：双击运行 stop-system.bat
 echo.

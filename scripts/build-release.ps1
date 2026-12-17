@@ -1,4 +1,5 @@
 ﻿# 一键构建可部署产物：前端 dist -> API wwwroot -> dotnet publish -> zip
+param([switch]$SkipNpmInstall)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $frontend = Join-Path $root 'frontend'
@@ -8,11 +9,15 @@ $wwwroot = Join-Path $apiDir 'wwwroot'
 $publishDir = Join-Path $root 'dist\publish'
 $zipPath = Join-Path $root 'dist\rd-center-task-management.zip'
 
-Write-Host '[1/4] 构建前端（npm ci + tsc + vite build）...'
+Write-Host '[1/4] 构建前端（tsc + vite build）...'
 Push-Location $frontend
 try {
-    npm ci --no-audit --no-fund
-    if ($LASTEXITCODE -ne 0) { throw 'npm ci 失败' }
+    if (-not $SkipNpmInstall) {
+        npm ci --no-audit --no-fund
+        if ($LASTEXITCODE -ne 0) { throw 'npm ci 失败' }
+    } else {
+        Write-Host '      已跳过 npm ci（-SkipNpmInstall），直接使用现有 node_modules 构建。'
+    }
     npm run build
     if ($LASTEXITCODE -ne 0) { throw '前端构建失败' }
 }

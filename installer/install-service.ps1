@@ -61,6 +61,89 @@ function Find-MysqlExe {
     throw 'mysql.exe was not found. Please install MySQL 8 and ensure mysql.exe is in PATH or the default installation folder.'
 }
 
+function Find-MysqldumpExe {
+    param([string]$MysqlExe)
+    if ($env:MYSQLDUMP_EXE -and (Test-Path -LiteralPath $env:MYSQLDUMP_EXE)) { return $env:MYSQLDUMP_EXE }
+    $sibling = Join-Path (Split-Path -Parent $MysqlExe) 'mysqldump.exe'
+    if (Test-Path -LiteralPath $sibling) { return $sibling }
+    $candidates = @(
+        'C:\Program Files\MySQL\MySQL Server 8.0\bin\mysqldump.exe',
+        'C:\Program Files\MySQL\MySQL Server 8.4\bin\mysqldump.exe',
+        'C:\Program Files\MySQL\MySQL Server 9.0\bin\mysqldump.exe',
+        'C:\mysql\bin\mysqldump.exe'
+    )
+    foreach ($c in $candidates) { if (Test-Path -LiteralPath $c) { return $c } }
+    $cmd = Get-Command mysqldump.exe -ErrorAction SilentlyContinue
+    if ($cmd) { return $cmd.Source }
+    return $null
+}
+
+function Get-BackupDirectory {
+    $base = $env:ProgramData
+    if ([string]::IsNullOrWhiteSpace($base)) { $base = 'C:\ProgramData' }
+    $dir = Join-Path $base 'RdCenterTaskManagement\backups'
+    if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+    try {
+        & icacls.exe $dir '/inheritance:r' '/grant:r' '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null
+    } catch { }
+    return $dir
+}
+
+function Backup-ExistingDatabase {
+    param(
+        [string]$MysqlExe,
+        [string]$HostName,
+        [int]$PortNumber,
+        [string]$RootUser,
+        [string]$RootPassword,
+        [string]$DbName
+    )
+    $safeName = ($DbName -replace '[^A-Za-z0-9_]', '_')
+    $countSql = "SELECT COUNT(*) AS table_count FROM information_schema.tables WHERE table_schema = '$safeName' AND table_type = 'BASE TABLE';"
+    $countOut = Invoke-Mysql -MysqlExe $MysqlExe -HostName $HostName -PortNumber $PortNumber -UserName $RootUser -Password $RootPassword -Sql $countSql
+    $match = [regex]::Match($countOut, '(?m)^\s*(\d+)\s*$')
+    $tableCount = if ($match.Success) { [int]$match.Groups[1].Value } else { 0 }
+    if ($tableCount -le 0) {
+        Write-Log "No existing tables found in database '$DbName'; fresh install (no pre-upgrade backup needed)."
+        return ''
+    }
+    $dumpExe = Find-MysqldumpExe -MysqlExe $MysqlExe
+    if (-not $dumpExe) {
+        throw "Existing database '$DbName' has $tableCount tables but mysqldump.exe was not found. Aborting to protect existing data; set MYSQLDUMP_EXE or install MySQL client tools."
+    }
+    $backupDir = Get-BackupDirectory
+    $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+    $file = Join-Path $backupDir ("$safeName-before-upgrade-$stamp.sql")
+    $temp = "$file.tmp"
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = $dumpExe
+    $psi.Arguments = "--host=`"$HostName`" --port=$PortNumber --user=`"$RootUser`" --single-transaction --no-tablespaces --triggers --set-gtid-purged=OFF --default-character-set=utf8mb4 --databases `"$DbName`""
+    $psi.UseShellExecute = $false
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $psi.CreateNoWindow = $true
+    if (-not [string]::IsNullOrEmpty($RootPassword)) { $psi.EnvironmentVariables['MYSQL_PWD'] = $RootPassword }
+    $proc = [System.Diagnostics.Process]::Start($psi)
+    $fs = [System.IO.File]::Create($temp)
+    try {
+        $copyTask = $proc.StandardOutput.BaseStream.CopyToAsync($fs)
+        $errTask = $proc.StandardError.ReadToEndAsync()
+        $proc.WaitForExit()
+        $copyTask.Wait()
+    } finally {
+        $fs.Close()
+    }
+    $stderr = $errTask.Result
+    if ($proc.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $temp) -or (Get-Item -LiteralPath $temp).Length -eq 0) {
+        Remove-Item -LiteralPath $temp -Force -ErrorAction SilentlyContinue
+        throw "Pre-upgrade backup failed (mysqldump exit code $($proc.ExitCode): $stderr). Aborting installation to protect existing data in database '$DbName'."
+    }
+    Move-Item -LiteralPath $temp -Destination $file -Force
+    $size = (Get-Item -LiteralPath $file).Length
+    Write-Log "Existing database detected ($tableCount tables). Pre-upgrade backup saved: $file ($size bytes). Existing data will be preserved."
+    return $file
+}
+
 function Write-Utf8NoBom {
     param([string]$Path, [string]$Content)
     $encoding = New-Object System.Text.UTF8Encoding($false)
@@ -126,9 +209,10 @@ try {
     if ([string]::IsNullOrWhiteSpace($adminName) -or $adminName.Length -gt 64) { throw 'Administrator display name is required (max 64 characters).' }
     if ([string]::IsNullOrEmpty($adminPassword) -or $adminPassword.Length -lt 8 -or $adminPassword.Length -gt 72) { throw 'Administrator password must be 8-72 characters.' }
 
-    # 1) Locate MySQL client and initialize database / app account / trigger privilege
+    # 1) Locate MySQL client; backup existing database before any schema/account changes (upgrade safety)
     $mysqlExe = Find-MysqlExe
     Write-Log "Using mysql client: $mysqlExe"
+    $backupBeforeUpgrade = Backup-ExistingDatabase -MysqlExe $mysqlExe -HostName $dbHost -PortNumber $dbPort -RootUser $rootUser -RootPassword $rootPassword -DbName $dbName
     $escapedPwd = $dbPassword.Replace("'", "''")
     $sql = @"
 CREATE DATABASE IF NOT EXISTS ``$dbName`` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
@@ -148,13 +232,32 @@ FLUSH PRIVILEGES;
     Invoke-Mysql -MysqlExe $mysqlExe -HostName $dbHost -PortNumber $dbPort -UserName $dbUser -Password $dbPassword -Sql 'SELECT 1;' | Out-Null
     Write-Log "Application database account connectivity verified."
 
-    # 2) Generate JWT secret (48 random bytes) and write appsettings.Production.json
-    $jwtBytes = New-Object byte[] 48
-    $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
-    $rng.GetBytes($jwtBytes)
-    $rng.Dispose()
-    $jwtSecret = [Convert]::ToBase64String($jwtBytes)
+    # 2) Preserve existing JWT secret on upgrade when possible; otherwise generate 48 random bytes.
+    #    Write appsettings.Production.json (backup config first if it exists).
+    $prodPath = Join-Path $appDir 'appsettings.Production.json'
+    $jwtSecret = ''
+    if (Test-Path -LiteralPath $prodPath) {
+        try {
+            $cfgBackupDir = Get-BackupDirectory
+            Copy-Item -LiteralPath $prodPath -Destination (Join-Path $cfgBackupDir ("appsettings.Production-before-upgrade-" + (Get-Date -Format 'yyyyMMdd-HHmmss') + ".json")) -Force
+            $oldConfig = Read-ConfigText -Path $prodPath | ConvertFrom-Json
+            if ($oldConfig.Jwt -and $oldConfig.Jwt.Secret -and ([string]$oldConfig.Jwt.Secret).Length -ge 32) {
+                $jwtSecret = [string]$oldConfig.Jwt.Secret
+                Write-Log "Existing production configuration found; preserving JWT secret so signed-in sessions remain valid."
+            }
+        } catch {
+            Write-Log ("WARN: could not read existing production configuration: " + $_.Exception.Message)
+        }
+    }
+    if ([string]::IsNullOrWhiteSpace($jwtSecret)) {
+        $jwtBytes = New-Object byte[] 48
+        $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+        $rng.GetBytes($jwtBytes)
+        $rng.Dispose()
+        $jwtSecret = [Convert]::ToBase64String($jwtBytes)
+    }
 
+    $backupDir = Get-BackupDirectory
     $connString = "Server=$dbHost;Port=$dbPort;Database=$dbName;User=$dbUser;Password=$dbPassword;MaximumPoolSize=20;ConnectionTimeout=5;DefaultCommandTimeout=30;"
     $production = [ordered]@{
         Urls = "http://0.0.0.0:$port"
@@ -172,7 +275,14 @@ FLUSH PRIVILEGES;
             CompletedLookbackDays = 14
         }
         Cache = [ordered]@{ Provider = 'None'; ConnectionString = ''; TtlSeconds = 300; KeyPrefix = 'rdcenter:board:' }
-        Database = [ordered]@{ AutoMigrate = $true; SeedDemoData = $false }
+        Database = [ordered]@{
+            AutoMigrate = $true
+            SeedDemoData = $false
+            BackupBeforeMigrate = $true
+            AllowMigrateWithoutBackup = $false
+            BackupDirectory = $backupDir
+            BackupRetention = 20
+        }
         BootstrapAdmin = [ordered]@{
             Enabled = $true
             Username = $adminUser
@@ -190,7 +300,6 @@ FLUSH PRIVILEGES;
         }
         AllowedHosts = '*'
     }
-    $prodPath = Join-Path $appDir 'appsettings.Production.json'
     Write-Utf8NoBom -Path $prodPath -Content ($production | ConvertTo-Json -Depth 10)
     Protect-ConfigFile -Path $prodPath
     Write-Log "Wrote production configuration."
