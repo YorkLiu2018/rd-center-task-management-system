@@ -9,7 +9,11 @@ import { useI18n } from '../preferences/PreferencesContext';
 import { addDays, formatHours, todayStr } from '../lib/date';
 import { formatProjectLabel } from '../lib/project';
 import { invalidateTaskData } from '../lib/invalidation';
+import { normalizeRichText } from '../lib/richText';
+import { uploadPendingAttachments, type UploadFailure } from '../lib/attachment';
+import { AttachmentManager } from './AttachmentManager';
 import { Modal } from './Modal';
+import { RichTextEditor } from './RichTextEditor';
 import { useToast } from './Toast';
 import { Button, Field } from './ui';
 import { UserPicker } from './UserPicker';
@@ -23,6 +27,8 @@ interface TaskFormModalProps {
 }
 
 type Errors = Partial<Record<'title' | 'description' | 'assignee' | 'estimatedHours' | 'dueDate', string>>;
+
+const MAX_DESCRIPTION_HTML_LENGTH = 50000;
 
 function validateQuarterHours(value: number): boolean {
   const quarter = value * 4;
@@ -43,6 +49,7 @@ export function TaskFormModal({ open, onClose, task = null, defaultAssigneeId, o
   const [dueDate, setDueDate] = useState('');
   const [projectId, setProjectId] = useState('');
   const [parentTaskId, setParentTaskId] = useState('');
+  const [pendingFiles, setPendingFiles] = useState<File[]>([]);
   const [errors, setErrors] = useState<Errors>({});
   const [formError, setFormError] = useState('');
 
@@ -84,6 +91,7 @@ export function TaskFormModal({ open, onClose, task = null, defaultAssigneeId, o
     setDueDate(task?.dueDate ?? addDays(todayStr(), 2));
     setParentTaskId(task?.parentTaskId ? String(task.parentTaskId) : '');
     setProjectId(task?.projectId ? String(task.projectId) : '');
+    setPendingFiles([]);
     setErrors({});
     setFormError('');
   }, [open, task, defaultAssigneeId, selfOption]);
@@ -110,9 +118,35 @@ export function TaskFormModal({ open, onClose, task = null, defaultAssigneeId, o
   );
 
   const mutation = useMutation({
-    mutationFn: (payload: CreateTaskPayload) => (isEdit && task ? tasksApi.update(task.id, payload) : tasksApi.create(payload)),
-    onSuccess: (saved) => {
-      toast.success(isEdit ? t('任务修改已保存') : t('任务已创建'));
+    mutationFn: async (payload: CreateTaskPayload) => {
+      const saved =
+        isEdit && task ? await tasksApi.update(task.id, payload) : await tasksApi.create(payload);
+      let uploaded = 0;
+      let failed: UploadFailure[] = [];
+      if (!isEdit && pendingFiles.length > 0) {
+        const result = await uploadPendingAttachments('task', saved.id, pendingFiles);
+        uploaded = result.uploaded;
+        failed = result.failed;
+      }
+      return { saved, uploaded, failed };
+    },
+    onSuccess: ({ saved, uploaded, failed }) => {
+      toast.success(
+        isEdit
+          ? t('任务修改已保存')
+          : uploaded > 0
+            ? t('任务已创建并上传 {count} 个附件', { count: uploaded })
+            : t('任务已创建'),
+      );
+      if (failed.length > 0) {
+        toast.error(
+          t('有 {count} 个附件上传失败：{names}', {
+            count: failed.length,
+            names: failed.map((item) => `${item.fileName}（${item.reason}）`).join('、'),
+          }),
+        );
+      }
+      setPendingFiles([]);
       invalidateTaskData(queryClient, saved.id);
       onSaved?.(saved);
       onClose();
@@ -126,7 +160,10 @@ export function TaskFormModal({ open, onClose, task = null, defaultAssigneeId, o
     if (!trimmedTitle) next.title = t('请填写任务标题。');
     else if (trimmedTitle.length > 200) next.title = t('任务标题不能超过 200 个字符。');
 
-    if (description.trim().length > 2000) next.description = t('任务描述不能超过 2000 个字符。');
+    const cleanDescription = normalizeRichText(description);
+    if (cleanDescription && cleanDescription.length > MAX_DESCRIPTION_HTML_LENGTH) {
+      next.description = t('任务描述不能超过 50000 个字符。');
+    }
 
     if (!assignee) next.assignee = t('请选择负责人。');
 
@@ -150,7 +187,7 @@ export function TaskFormModal({ open, onClose, task = null, defaultAssigneeId, o
     if (!validate() || !assignee) return;
     mutation.mutate({
       title: title.trim(),
-      description: description.trim() ? description.trim() : null,
+      description: normalizeRichText(description),
       assigneeId: assignee.id,
       estimatedHours: Number(estimatedHours),
       dueDate,
@@ -203,16 +240,42 @@ export function TaskFormModal({ open, onClose, task = null, defaultAssigneeId, o
           />
         </Field>
 
-        <Field label={t('任务描述')} error={errors.description} className="span-2">
-          <textarea
-            className="textarea"
+        <div className="field span-2">
+          <span className="field-label">{t('任务描述')}</span>
+          <RichTextEditor
             value={description}
-            onChange={(event) => setDescription(event.target.value)}
-            placeholder={t('补充目标、验收口径或依赖信息（可选）')}
-            maxLength={2000}
-            rows={3}
+            onChange={setDescription}
+            placeholder={t('补充目标、验收口径或依赖信息（可选），支持标题、加粗、列表与链接等排版')}
+            ariaLabel={t('任务描述')}
+            minHeight={120}
+            disabled={mutation.isPending}
           />
-        </Field>
+          {errors.description && (
+            <span className="field-error" role="alert">
+              {errors.description}
+            </span>
+          )}
+        </div>
+
+        <div className="span-2">
+          {isEdit && task ? (
+            <AttachmentManager
+              entityType="task"
+              entityId={task.id}
+              attachments={task.attachments}
+              canEdit
+              onChanged={() => invalidateTaskData(queryClient, task.id)}
+            />
+          ) : (
+            <AttachmentManager
+              entityType="task"
+              entityId={null}
+              pendingFiles={pendingFiles}
+              onPendingChange={setPendingFiles}
+              canEdit
+            />
+          )}
+        </div>
 
         <Field
           label={t('所属项目')}

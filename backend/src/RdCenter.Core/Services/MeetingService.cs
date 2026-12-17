@@ -16,11 +16,13 @@ public sealed class MeetingService
 
     private readonly AppDbContext _db;
     private readonly IClock _clock;
+    private readonly AttachmentService _attachments;
 
-    public MeetingService(AppDbContext db, IClock clock)
+    public MeetingService(AppDbContext db, IClock clock, AttachmentService attachments)
     {
         _db = db;
         _clock = clock;
+        _attachments = attachments;
     }
 
     public async Task<PagedResult<MeetingMinuteDto>> ListAsync(MeetingQueryParams q, Actor actor, CancellationToken ct)
@@ -36,7 +38,9 @@ public sealed class MeetingService
             .OrderByDescending(m => m.MeetingDate).ThenByDescending(m => m.Id)
             .Skip((page - 1) * pageSize).Take(pageSize)
             .ToListAsync(ct);
-        var items = rows.Select(m => MapMeeting(m, viewer, q.AssigneeId, NormalizeTodoStatus(q.TodoStatus))).ToList();
+        var attachmentMap = await LoadAttachmentMapAsync(
+            rows.Select(m => m.Id), rows.SelectMany(m => m.Todos).Select(t => t.Id), ct);
+        var items = rows.Select(m => MapMeeting(m, viewer, q.AssigneeId, NormalizeTodoStatus(q.TodoStatus), attachmentMap)).ToList();
         return new PagedResult<MeetingMinuteDto>(items, page, pageSize, total);
     }
 
@@ -45,7 +49,9 @@ public sealed class MeetingService
         var viewer = await _db.RequireActiveUserAsync(actor, ct);
         var meeting = await BaseQuery().FirstOrDefaultAsync(m => m.Id == id, ct)
             ?? throw AppException.NotFound("MEETING_NOT_FOUND", "会议纪要不存在。");
-        return MapMeeting(meeting, viewer, null, null);
+        var attachmentMap = await LoadAttachmentMapAsync(
+            new[] { meeting.Id }, meeting.Todos.Select(t => t.Id), ct);
+        return MapMeeting(meeting, viewer, null, null, attachmentMap);
     }
 
     public async Task<MeetingMinuteDto> CreateAsync(SaveMeetingMinuteRequest req, Actor actor, CancellationToken ct)
@@ -61,8 +67,8 @@ public sealed class MeetingService
         var project = await ResolveProjectAsync(req.ProjectId, ct);
         var location = ServiceSupport.OptionalText(req.Location, "会议地点", 200);
         var attendees = ServiceSupport.OptionalText(req.Attendees, "参会人员", 1000);
-        var content = ServiceSupport.OptionalText(req.Content, "会议内容", 8000);
-        var decisions = ServiceSupport.OptionalText(req.Decisions, "决议与结论", 4000);
+        var content = ServiceSupport.OptionalRichText(req.Content, "会议内容", 100000);
+        var decisions = ServiceSupport.OptionalRichText(req.Decisions, "决议与结论", 50000);
 
         var meeting = new MeetingMinute
         {
@@ -139,8 +145,8 @@ public sealed class MeetingService
         meeting.MeetingDate = req.MeetingDate;
         meeting.Location = ServiceSupport.OptionalText(req.Location, "会议地点", 200);
         meeting.Attendees = ServiceSupport.OptionalText(req.Attendees, "参会人员", 1000);
-        meeting.Content = ServiceSupport.OptionalText(req.Content, "会议内容", 8000);
-        meeting.Decisions = ServiceSupport.OptionalText(req.Decisions, "决议与结论", 4000);
+        meeting.Content = ServiceSupport.OptionalRichText(req.Content, "会议内容", 100000);
+        meeting.Decisions = ServiceSupport.OptionalRichText(req.Decisions, "决议与结论", 50000);
         meeting.UpdatedAt = _clock.UtcNow;
         foreach (var todo in meeting.Todos)
         {
@@ -154,9 +160,12 @@ public sealed class MeetingService
     public async Task DeleteAsync(long id, Actor actor, CancellationToken ct)
     {
         var viewer = await _db.RequireActiveUserAsync(actor, ct);
-        var meeting = await _db.MeetingMinutes.FirstOrDefaultAsync(m => m.Id == id, ct)
+        var meeting = await _db.MeetingMinutes.Include(m => m.Todos).FirstOrDefaultAsync(m => m.Id == id, ct)
             ?? throw AppException.NotFound("MEETING_NOT_FOUND", "会议纪要不存在。");
         EnsureMeetingEditor(meeting, viewer);
+        var todoIds = meeting.Todos.Select(t => t.Id).ToList();
+        await _attachments.DeleteForEntitiesAsync(AttachmentEntityTypes.Meeting, new[] { id }, ct);
+        await _attachments.DeleteForEntitiesAsync(AttachmentEntityTypes.MeetingTodo, todoIds, ct);
         _db.MeetingMinutes.Remove(meeting);
         await _db.SaveChangesAsync(ct);
     }
@@ -202,7 +211,9 @@ public sealed class MeetingService
             }
         }
         var loaded = await BaseQuery().FirstAsync(m => m.Id == meetingId, ct);
-        var mapped = MapMeeting(loaded, viewer, null, null);
+        var attachmentMap = await LoadAttachmentMapAsync(
+            new[] { loaded.Id }, loaded.Todos.Select(t => t.Id), ct);
+        var mapped = MapMeeting(loaded, viewer, null, null, attachmentMap);
         return mapped.Todos.Where(t => ids.Contains(t.Id)).ToList();
     }
 
@@ -218,7 +229,7 @@ public sealed class MeetingService
         EnsureTodoEditor(todo, viewer);
 
         var title = ServiceSupport.RequireText(req.Title, "待办事项", 200);
-        var description = ServiceSupport.OptionalText(req.Description, "待办说明", 2000);
+        var description = ServiceSupport.OptionalRichText(req.Description, "待办说明", 50000);
         if (req.DueDate.HasValue && req.DueDate.Value == default)
             throw AppException.BadRequest("VALIDATION_ERROR", "截止日期不合法。");
 
@@ -299,6 +310,7 @@ public sealed class MeetingService
         {
             throw AppException.Forbidden("只有会议创建者或管理员可以删除待办。");
         }
+        await _attachments.DeleteForEntitiesAsync(AttachmentEntityTypes.MeetingTodo, new[] { todoId }, ct);
         _db.MeetingTodos.Remove(todo);
         await _db.SaveChangesAsync(ct);
     }
@@ -325,10 +337,6 @@ public sealed class MeetingService
         var directTodos = directIds.Count == 0 ? new List<MeetingTodo>() : await LoadTodosAsync(t => directIds.Contains(t.AssigneeId), ct);
         var indirectTodos = indirectIds.Count == 0 ? new List<MeetingTodo>() : await LoadTodosAsync(t => indirectIds.Contains(t.AssigneeId), ct);
 
-        var ownDtos = SortTodos(own.Select(t => MapTodo(t, t.Meeting!, viewer, true))).ToList();
-        var directDtos = SortTodos(directTodos.Select(t => MapTodo(t, t.Meeting!, viewer, true))).ToList();
-        var indirectDtos = SortTodos(indirectTodos.Select(t => MapTodo(t, t.Meeting!, viewer, true))).ToList();
-
         var reportIds = directIds.Concat(indirectIds).ToList();
         var minutesQuery = _db.MeetingMinutes.AsNoTracking()
             .Include(m => m.Department).Include(m => m.Section).Include(m => m.Project).Include(m => m.CreatedBy)
@@ -342,13 +350,19 @@ public sealed class MeetingService
             .OrderByDescending(m => m.MeetingDate).ThenByDescending(m => m.Id)
             .Take(50)
             .ToListAsync(ct);
+        var allTodoIds = own.Concat(directTodos).Concat(indirectTodos).Select(t => t.Id).ToList();
+        var attachmentMap = await LoadAttachmentMapAsync(minutes.Select(m => m.Id), allTodoIds, ct);
+        var ownDtos = SortTodos(own.Select(t => MapTodo(t, t.Meeting!, viewer, true, attachmentMap))).ToList();
+        var directDtos = SortTodos(directTodos.Select(t => MapTodo(t, t.Meeting!, viewer, true, attachmentMap))).ToList();
+        var indirectDtos = SortTodos(indirectTodos.Select(t => MapTodo(t, t.Meeting!, viewer, true, attachmentMap))).ToList();
         var minuteBriefs = minutes.Select(m => new MeetingMinuteBriefDto(
             m.Id, m.Title, m.MeetingType, m.MeetingDate, m.Location, m.Content, m.Decisions,
             m.Department?.Name ?? string.Empty, m.Section?.Name,
             m.Project?.CustomerName, m.Project?.ProjectCode, m.Project?.ProjectNumber,
             m.CreatedBy?.Name ?? string.Empty,
             m.Todos.OrderBy(t => SortRank(t.Status)).ThenBy(t => t.DueDate).Select(t => new MeetingTodoBriefDto(
-                t.Id, t.Title, t.AssigneeId, t.Assignee?.Name ?? string.Empty, t.DueDate, t.Status, t.ProgressNote)).ToList()))
+                t.Id, t.Title, t.AssigneeId, t.Assignee?.Name ?? string.Empty, t.DueDate, t.Status, t.ProgressNote)).ToList(),
+            AttachmentsFor(attachmentMap, AttachmentEntityTypes.Meeting, m.Id)))
             .ToList();
 
         return new MeetingTodoBoardResponse(
@@ -376,7 +390,14 @@ public sealed class MeetingService
         if (rows.Count > 2000) rows = rows.Take(2000).ToList();
         var assigneeFilter = q.AssigneeId;
         var statusFilter = NormalizeTodoStatus(q.TodoStatus);
-        var meetings = rows.Select(m => MapMeeting(m, viewer, assigneeFilter, statusFilter)).ToList();
+        var meetings = rows.Select(m => MapMeeting(m, viewer, assigneeFilter, statusFilter))
+            .Select(m => m with
+            {
+                Content = RichTextSanitizer.ToPlainText(m.Content),
+                Decisions = RichTextSanitizer.ToPlainText(m.Decisions),
+                Todos = m.Todos.Select(t => t with { Description = RichTextSanitizer.ToPlainText(t.Description) }).ToList(),
+            })
+            .ToList();
 
         var filterParts = new List<string> { "期间", $"{start:yyyy-MM-dd} 至 {end:yyyy-MM-dd}" };
         if (!string.IsNullOrWhiteSpace(q.MeetingType)) filterParts.Add($"类型 {q.MeetingType}");
@@ -559,7 +580,7 @@ public sealed class MeetingService
         foreach (var item in requests)
         {
             var title = ServiceSupport.RequireText(item.Title, "待办事项", 200);
-            var description = ServiceSupport.OptionalText(item.Description, "待办说明", 2000);
+            var description = ServiceSupport.OptionalRichText(item.Description, "待办说明", 50000);
             var ids = (item.AssigneeIds ?? Array.Empty<long>()).Distinct().ToList();
             if (ids.Count == 0) throw AppException.BadRequest("TODO_ASSIGNEE_REQUIRED", "请至少选择一名待办负责人。");
             var users = await _db.Users.AsNoTracking().Where(u => ids.Contains(u.Id) && u.Active).ToListAsync(ct);
@@ -611,25 +632,54 @@ public sealed class MeetingService
             .AsSplitQuery()
             .FirstOrDefaultAsync(t => t.Id == todoId, ct)
             ?? throw AppException.NotFound("MEETING_TODO_NOT_FOUND", "待办不存在。");
-        return MapTodo(todo, todo.Meeting!, viewer, true);
+        var attachmentMap = await LoadAttachmentMapAsync(new[] { todo.MeetingId }, new[] { todo.Id }, ct);
+        return MapTodo(todo, todo.Meeting!, viewer, true, attachmentMap);
     }
 
-    private MeetingMinuteDto MapMeeting(MeetingMinute m, User viewer, long? assigneeFilter, string? statusFilter)
+    private async Task<Dictionary<(string EntityType, long EntityId), List<AttachmentDto>>> LoadAttachmentMapAsync(
+        IEnumerable<long> meetingIds, IEnumerable<long> todoIds, CancellationToken ct)
+    {
+        var map = new Dictionary<(string EntityType, long EntityId), List<AttachmentDto>>();
+        var meetingIdList = meetingIds.Distinct().ToList();
+        var todoIdList = todoIds.Distinct().ToList();
+        if (meetingIdList.Count > 0)
+        {
+            var meetings = await _attachments.LoadForEntitiesAsync(AttachmentEntityTypes.Meeting, meetingIdList, ct);
+            foreach (var (id, list) in meetings) map[(AttachmentEntityTypes.Meeting, id)] = list;
+        }
+        if (todoIdList.Count > 0)
+        {
+            var todos = await _attachments.LoadForEntitiesAsync(AttachmentEntityTypes.MeetingTodo, todoIdList, ct);
+            foreach (var (id, list) in todos) map[(AttachmentEntityTypes.MeetingTodo, id)] = list;
+        }
+        return map;
+    }
+
+    private static IReadOnlyList<AttachmentDto> AttachmentsFor(
+        Dictionary<(string EntityType, long EntityId), List<AttachmentDto>> map, string entityType, long entityId) =>
+        map.TryGetValue((entityType, entityId), out var list) ? list : Array.Empty<AttachmentDto>();
+
+    private MeetingMinuteDto MapMeeting(MeetingMinute m, User viewer, long? assigneeFilter, string? statusFilter,
+        Dictionary<(string EntityType, long EntityId), List<AttachmentDto>>? attachmentMap = null)
     {
         var todos = m.Todos.AsEnumerable();
         if (assigneeFilter.HasValue) todos = todos.Where(t => t.AssigneeId == assigneeFilter.Value);
         if (statusFilter is not null) todos = todos.Where(t => t.Status == statusFilter);
-        var mappedTodos = SortTodos(todos.Select(t => MapTodo(t, m, viewer, true))).ToList();
+        var mappedTodos = SortTodos(todos.Select(t => MapTodo(t, m, viewer, true, attachmentMap))).ToList();
         return new MeetingMinuteDto(
             m.Id, m.Title, m.MeetingType, m.DepartmentId, m.Department?.Name ?? string.Empty,
             m.SectionId, m.Section?.Name, m.ProjectId, m.Project?.CustomerName, m.Project?.ProjectCode, m.Project?.ProjectNumber,
             m.MeetingDate, m.Location, m.Attendees, m.Content, m.Decisions,
             m.CreatedById, m.CreatedBy?.Name ?? string.Empty, m.CreatedAt.AsUtc(), m.UpdatedAt.AsUtc(),
             viewer.Role == Roles.Admin || m.CreatedById == viewer.Id,
-            mappedTodos);
+            mappedTodos,
+            attachmentMap is null
+                ? Array.Empty<AttachmentDto>()
+                : AttachmentsFor(attachmentMap, AttachmentEntityTypes.Meeting, m.Id));
     }
 
-    private MeetingTodoDto MapTodo(MeetingTodo t, MeetingMinute m, User viewer, bool includeLogs)
+    private MeetingTodoDto MapTodo(MeetingTodo t, MeetingMinute m, User viewer, bool includeLogs,
+        Dictionary<(string EntityType, long EntityId), List<AttachmentDto>>? attachmentMap = null)
     {
         var isAssignee = t.AssigneeId == viewer.Id;
         var isManager = viewer.Role == Roles.Admin || m.CreatedById == viewer.Id;
@@ -654,7 +704,10 @@ public sealed class MeetingService
             t.DueDate, t.Status, t.ProgressNote, t.ClosedAt?.AsUtc(), overdue,
             t.CreatedAt.AsUtc(), t.UpdatedAt.AsUtc(),
             canEdit, canEdit, !closed && isManager,
-            logs);
+            logs,
+            attachmentMap is null
+                ? Array.Empty<AttachmentDto>()
+                : AttachmentsFor(attachmentMap, AttachmentEntityTypes.MeetingTodo, t.Id));
     }
 
     private static DateOnly QuarterStart(DateOnly date)

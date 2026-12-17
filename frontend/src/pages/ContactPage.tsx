@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Check, Copy, Database, Layers, Mail, MonitorSmartphone, Server, ShieldCheck, UserRound } from 'lucide-react';
+import { Check, Copy, Database, Layers, Mail, MonitorSmartphone, Server, ShieldCheck, Sparkles, UserRound } from 'lucide-react';
 import { getErrorMessage } from '../api/client';
 import { systemApi } from '../api/endpoints';
 import { ErrorPane, LoadingPane, PageHeader } from '../components/ui';
+import { APP_VERSION } from '../lib/version';
 import { useI18n } from '../preferences/PreferencesContext';
 
 export function ContactPage() {
@@ -17,6 +18,7 @@ export function ContactPage() {
   });
 
   const contact = contactQuery.data;
+  const version = contact?.version || APP_VERSION;
 
   const copyEmail = async () => {
     if (!contact) return;
@@ -69,9 +71,16 @@ export function ContactPage() {
           </section>
 
           <section className="panel contact-card" aria-label={t('系统简介')}>
-            <h2 className="panel-title">
-              <Layers size={16} aria-hidden="true" /> {t('关于本系统')}
-            </h2>
+            <div className="contact-about-head">
+              <h2 className="panel-title">
+                <Layers size={16} aria-hidden="true" /> {t('关于本系统')}
+              </h2>
+              <span className="contact-version" aria-label={t('当前版本 v{version}', { version })}>
+                <Sparkles size={13} aria-hidden="true" />
+                <span>{t('当前版本')}</span>
+                <strong>v{version}</strong>
+              </span>
+            </div>
             <p className="contact-about">
               {t('研发中心北辰管理系统用于统一管理研发中心各部门、科室员工的每日 / 每周 / 每月任务，提供敏捷看板、工时日志、工时汇总与系统报表。工时以工时日志为唯一真相源，任务实际工时由数据库自动汇总。')}
             </p>

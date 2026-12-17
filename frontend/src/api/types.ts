@@ -66,6 +66,20 @@ export interface User {
   indirectLeaderName: string | null;
 }
 
+export type AttachmentEntityType = 'task' | 'meeting' | 'meeting_todo';
+
+export interface Attachment {
+  id: number;
+  entityType: AttachmentEntityType;
+  entityId: number;
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
+  uploadedById: number;
+  uploadedByName: string;
+  createdAt: string;
+}
+
 export interface TaskHistory {
   id: number;
   fromStatus: TaskStatus | null;
@@ -106,6 +120,7 @@ export interface TaskItem {
   createdAt: string;
   updatedAt: string;
   statusHistory?: TaskHistory[] | null;
+  attachments?: Attachment[] | null;
 }
 
 export interface PagedResult<T> {
@@ -389,6 +404,7 @@ export interface SectionAdmin {
 export interface ContactInfo {
   developerName: string;
   email: string;
+  version?: string;
 }
 
 /** 首次登录默认管理员提示：仅当管理员仍使用内置默认初始密码时 show=true，修改密码后自动消失。 */
@@ -677,6 +693,7 @@ export interface MeetingTodo {
   canClose: boolean;
   canReassign: boolean;
   logs: MeetingTodoLog[] | null;
+  attachments?: Attachment[] | null;
 }
 
 export interface MeetingMinute {
@@ -702,6 +719,7 @@ export interface MeetingMinute {
   updatedAt: string;
   canEdit: boolean;
   todos: MeetingTodo[];
+  attachments?: Attachment[] | null;
 }
 
 export interface MeetingTodoBrief {
@@ -729,6 +747,7 @@ export interface MeetingMinuteBrief {
   projectNumber: string | null;
   createdByName: string;
   todos: MeetingTodoBrief[];
+  attachments?: Attachment[] | null;
 }
 
 export interface MeetingTodoBoard {

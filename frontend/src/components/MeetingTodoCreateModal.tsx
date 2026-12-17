@@ -6,8 +6,12 @@ import { departmentsApi, meetingsApi, projectsApi, usersApi } from '../api/endpo
 import type { MeetingMinute, User, UserOption } from '../api/types';
 import { useDebouncedValue } from '../lib/hooks';
 import { formatProjectLabel } from '../lib/project';
+import { normalizeRichText } from '../lib/richText';
+import { uploadPendingAttachments, type UploadFailure } from '../lib/attachment';
 import { useI18n } from '../preferences/PreferencesContext';
+import { AttachmentManager } from './AttachmentManager';
 import { Modal } from './Modal';
+import { RichTextEditor } from './RichTextEditor';
 import { useToast } from './Toast';
 import { Avatar, Button, Field } from './ui';
 
@@ -39,6 +43,7 @@ export function MeetingTodoCreateModal({ open, meeting, onClose }: MeetingTodoCr
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [dueDate, setDueDate] = useState('');
+  const [pendingFiles, setPendingFiles] = useState<File[]>([]);
   const [titleError, setTitleError] = useState('');
   const [formError, setFormError] = useState('');
   const [keyword, setKeyword] = useState('');
@@ -53,6 +58,7 @@ export function MeetingTodoCreateModal({ open, meeting, onClose }: MeetingTodoCr
     setTitle('');
     setDescription('');
     setDueDate('');
+    setPendingFiles([]);
     setTitleError('');
     setFormError('');
     setKeyword('');
@@ -116,17 +122,41 @@ export function MeetingTodoCreateModal({ open, meeting, onClose }: MeetingTodoCr
   };
 
   const mutation = useMutation({
-    mutationFn: () => {
+    mutationFn: async () => {
       if (!meeting) throw new Error('missing meeting');
-      return meetingsApi.addTodo(meeting.id, {
+      const created = await meetingsApi.addTodo(meeting.id, {
         title: title.trim(),
-        description: description.trim() || null,
+        description: normalizeRichText(description),
         dueDate: dueDate || null,
         assigneeIds: selectedList.map((user) => user.id),
       });
+      let uploaded = 0;
+      const failed: UploadFailure[] = [];
+      if (pendingFiles.length > 0) {
+        for (const todo of created) {
+          const result = await uploadPendingAttachments('meeting_todo', todo.id, pendingFiles);
+          uploaded += result.uploaded;
+          failed.push(...result.failed);
+        }
+      }
+      return { created, uploaded, failed };
     },
-    onSuccess: (created) => {
-      toast.success(t('已为 {count} 名成员创建待办', { count: created.length }));
+    onSuccess: ({ created, uploaded, failed }) => {
+      toast.success(
+        uploaded > 0
+          ? t('已为 {count} 名成员创建待办，并上传附件', { count: created.length })
+          : t('已为 {count} 名成员创建待办', { count: created.length }),
+      );
+      if (failed.length > 0) {
+        const details = Array.from(new Set(failed.map((item) => `${item.fileName}（${item.reason}）`)));
+        toast.error(
+          t('有 {count} 个附件上传失败：{names}', {
+            count: failed.length,
+            names: details.join('、'),
+          }),
+        );
+      }
+      setPendingFiles([]);
       queryClient.invalidateQueries({ queryKey: ['meetings'] });
       onClose();
     },
@@ -142,6 +172,11 @@ export function MeetingTodoCreateModal({ open, meeting, onClose }: MeetingTodoCr
     }
     if (selectedList.length === 0) {
       setFormError(t('请至少选择一名负责人（可勾选成员或全选当前筛选团队成员）。'));
+      return;
+    }
+    const cleanDescription = normalizeRichText(description);
+    if (cleanDescription && cleanDescription.length > 50000) {
+      setFormError(t('待办说明不能超过 50000 个字符。'));
       return;
     }
     setTitleError('');
@@ -187,16 +222,26 @@ export function MeetingTodoCreateModal({ open, meeting, onClose }: MeetingTodoCr
             placeholder={t('例如：整理迭代验收演示脚本')}
           />
         </Field>
-        <Field label={t('详细说明')} className="span-2">
-          <textarea
-            className="textarea"
-            rows={2}
+        <div className="field span-2">
+          <span className="field-label">{t('详细说明')}</span>
+          <RichTextEditor
             value={description}
-            onChange={(event) => setDescription(event.target.value)}
-            maxLength={2000}
-            placeholder={t('可选：补充交付要求或验收标准')}
+            onChange={setDescription}
+            placeholder={t('可选：补充交付要求或验收标准，支持标题、加粗、列表与链接等排版')}
+            ariaLabel={t('待办详细说明')}
+            minHeight={84}
+            disabled={mutation.isPending}
           />
-        </Field>
+        </div>
+        <div className="span-2">
+          <AttachmentManager
+            entityType="meeting_todo"
+            entityId={null}
+            pendingFiles={pendingFiles}
+            onPendingChange={setPendingFiles}
+            canEdit
+          />
+        </div>
         <Field label={t('截止日期')}>
           <input className="input" type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} />
         </Field>

@@ -32,7 +32,7 @@ public sealed record SectionAdminDto(
 
 public sealed record SaveSectionRequest(long DepartmentId, string? Name, int SortOrder, bool Active);
 
-public sealed record ContactDto(string DeveloperName, string Email);
+public sealed record ContactDto(string DeveloperName, string Email, string Version = "");
 
 public sealed record UpdateContactRequest(string? DeveloperName, string? Email);
 

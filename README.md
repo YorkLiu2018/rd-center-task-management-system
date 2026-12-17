@@ -1,9 +1,11 @@
 # 研发中心北辰管理系统
 
-面向研发中心站会 / 短会、会议纪要与日常任务、工时、负荷管理的 B/S 系统：按人查看任务进展、计划工时与实际工时，阻塞任务高亮并累计已阻塞时长；任务流转留痕，工时只有一个真相源；支持日 / 周 / 月工时汇总、个人趋势图、系统报表（一键导出 Excel / PDF）与全员负荷管理；支持会议纪要与待办（可挂给成员或团队成员，在本人及直接 / 间接领导看板独立呈现，支持 Excel / Word 导出）、部门 / 科室组织、N+1 直接领导 / N+2 间接领导、客户项目管理、成员与配置批量操作、三套皮肤与中英文界面。界面模块统一采用对齐的四字命名：敏捷看板、会议纪要、任务管理、工时日志、工时汇总、负荷管理、系统报表、成员管理、系统配置、使用说明、联系我们。
+> 当前版本：**v1.1.0**。版本号统一维护在仓库根目录 [`VERSION`](VERSION)：前端构建时注入并在「联系我们 → 关于本系统」展示，后端 `/api/system/contact` 返回同一版本，Windows 安装包版本与 GitHub Release 标签（`v1.1.0`）同步更新。每次迭代发版只需更新 `VERSION` 并重新执行发布步骤（`scripts/build-installer.ps1` 会自动把版本同步到 Inno Setup 脚本）。
+
+面向研发中心站会 / 短会、会议纪要与日常任务、工时、负荷管理的 B/S 系统：按人查看任务进展、计划工时与实际工时，阻塞任务高亮并累计已阻塞时长；任务流转留痕，工时只有一个真相源；支持日 / 周 / 月工时汇总、个人趋势图、系统报表（一键导出 Excel / PDF）与全员负荷管理；支持会议纪要与待办（可挂给成员或团队成员，在本人及直接 / 间接领导看板独立呈现，支持 Excel / Word 导出）、**任务描述 / 会议内容与决议 / 待办说明富文本编辑**与**任务、会议纪要、待办附件上传 / 下载 / 删除**、部门 / 科室组织、N+1 直接领导 / N+2 间接领导、客户项目管理、成员与配置批量操作、三套皮肤与中英文界面。界面模块统一采用对齐的四字命名：敏捷看板、会议纪要、任务管理、工时日志、工时汇总、负荷管理、系统报表、成员管理、系统配置、使用说明、联系我们。
 
 - 当前落地范围：软件开发部先行使用，演示数据覆盖 4 个部门、10 个科室、4 个客户项目、15 名成员、2 个负荷分组、4 条会议纪要 / 10 条会议待办，演示成员已配置 N+1 / N+2 领导；数据模型、索引与连接池按 2000 人规模预留。
-- 部署目标：Windows Server + IIS + MySQL 8.0（应用层无状态，JWT 认证，无本地上传文件）；同时提供 **Windows 安装向导安装包**（一键初始化数据库、注册自启动 Windows 服务、开放防火墙端口）。
+- 部署目标：Windows Server + IIS + MySQL 8.0（JWT 无状态认证；附件文件存储于持久化上传目录，Windows 默认 `C:\ProgramData\RdCenterTaskManagement\uploads`，可由 `Attachments:UploadDirectory` 配置）；同时提供 **Windows 安装向导安装包**（一键初始化数据库、注册自启动 Windows 服务、开放防火墙端口）。
 - 详细设计、变更手册与维护地图：[docs/DEVELOPMENT_MAP.md](docs/DEVELOPMENT_MAP.md)；生产部署步骤：[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)。
 
 ![敏捷看板](docs/screenshots/02-board.png)
@@ -13,9 +15,9 @@
 
 | 模块 | 能力 |
 | --- | --- |
-| 登录与账号 | JWT 无状态登录；账号停用、修改密码或复位密码后旧令牌立即失效（`token_version`）；管理员可在「成员管理」新增 / 编辑成员、调部门 / 科室、改角色，并为任意成员**修改或复位密码** |
-| 任务管理 | CRUD、分页；**模糊查询 + 多条件高级查询**（关键词、负责人姓名 / 账号、部门名称、科室、所属项目、状态多选、截止日期范围、是否逾期，负责人采用远程模糊搜索选择器）；新增任务可选择所属客户项目（客户名称 / 项目代号 / 项目编号）；状态机（待开始 / 进行中 / 已阻塞 / 已完成）与流转历史；阻塞必须填写原因；父子任务防环；改派时部门 / 科室随负责人联动 |
-| 会议纪要 | 工作台新增模块：按部门 / 科室 / 项目组 / 其它类型记录会议主题、日期、地点、参会人员、会议内容与决议；**待办**可由会议创建者在会议卡片中添加，支持按部门 / 科室 / 项目 / 关键词筛选团队成员后勾选或全选，一次为多名成员生成待办；待办负责人 / 创建者 / 管理员可维护内容、截止日期、进展说明与状态（待处理 / 处理中 / 已完成 / 已关闭），关闭后锁定，仅创建者或管理员可重新打开；每次进展追加到待办进展记录；支持按日 / 月 / 季 / 年 / 任意时段（≤ 3660 天）查询、关键词与高级筛选，并**一键导出 Excel（会议纪要 / 待办事项 / 待办进展三个工作表）与 Word（.docx）** |
+| 登录与账号 | 主登录页清爽简约（已移除多余引导文案）；JWT 无状态登录；账号停用、修改密码或复位密码后旧令牌立即失效（`token_version`）；管理员可在「成员管理」新增 / 编辑成员、调部门 / 科室、改角色，并为任意成员**修改或复位密码** |
+| 任务管理 | CRUD、分页；**任务描述富文本编辑**（标题、加粗 / 斜体 / 下划线 / 删除线、无序 / 有序列表、引用、链接、清除格式、撤销 / 重做；服务端与前端双重白名单净化，兼容历史纯文本）；**任务附件上传 / 下载 / 删除**（单个 ≤ 20 MB，每个任务最多 20 个）；**模糊查询 + 多条件高级查询**（关键词、负责人姓名 / 账号、部门名称、科室、所属项目、状态多选、截止日期范围、是否逾期，负责人采用远程模糊搜索选择器）；新增任务可选择所属客户项目（客户名称 / 项目代号 / 项目编号）；状态机（待开始 / 进行中 / 已阻塞 / 已完成）与流转历史；阻塞必须填写原因；父子任务防环；改派时部门 / 科室随负责人联动 |
+| 会议纪要 | 工作台新增模块：按部门 / 科室 / 项目组 / 其它类型记录会议主题、日期、地点、参会人员、会议内容与决议；**待办**可由会议创建者在会议卡片中添加，支持按部门 / 科室 / 项目 / 关键词筛选团队成员后勾选或全选，一次为多名成员生成待办；待办负责人 / 创建者 / 管理员可维护内容、截止日期、进展说明与状态（待处理 / 处理中 / 已完成 / 已关闭），关闭后锁定，仅创建者或管理员可重新打开；每次进展追加到待办进展记录；支持按日 / 月 / 季 / 年 / 任意时段（≤ 3660 天）查询、关键词与高级筛选，并**一键导出 Excel（会议纪要 / 待办事项 / 待办进展三个工作表）与 Word（.docx）**；会议内容、决议与待办说明均支持**富文本编辑**，会议纪要与待办均支持**附件上传 / 下载 / 删除**（导出时自动转为纯文本） |
 | 工时日志 | 为自己的任务填报工时；0.25 小时步长、单日 ≤ 24 小时、不可填报未来日期；数据库触发器保证 `tasks.actual_hours = SUM(work_logs.hours)`；支持按任务、备注、成员、部门、科室、项目模糊查询与成员 / 部门 / 科室 / 项目 / 日期筛选；「高级查询」支持成员姓名 / 账号模糊、部门名称模糊、工时区间（0–24h）；记录显示任务所属项目 |
 | 敏捷看板 | 人员概览（含科室）+ 个人看板；人员列表支持「高级查询」（科室、角色、仅看有阻塞、仅看我的直接 / 间接下属）；今日 / 本周计划 vs 实际工时；任务卡片显示所属项目；阻塞高亮、原因、已阻塞时长；四列看板 `@dnd-kit` 拖拽流转；任务详情时间线；卡片快捷记工时；快照 60 秒后台刷新；**滚动时顶部标题固定**；选中成员**个人任务与工时趋势图**（按年 / 按月 / 按周 / 按日 + 自定义起止日期）；任务区下方提供独立的**会议纪要与待办看板**：展示选中成员名下全部会议待办（负责人可编辑进展直至关闭），并呈现其 N+1 直接下属 / N+2 间接下属的待办进展与相关会议纪要 |
 | 工时汇总 | 日 / 周 / 月实际工时汇总；部门 / 成员筛选（成员远程模糊选择）；「高级查询」支持科室、项目、成员姓名 / 账号模糊、部门名称模糊；柱状图 + 数据表 + 成员工时分布；范围上限 366 天 |
@@ -24,14 +26,14 @@
 | 系统配置 | 管理员可维护**部门**、**科室**、**客户项目**（以项目为单位整体配置客户名称、项目代号、项目编号，代号与编号全局唯一，可停用；任务 / 看板 / 工时 / 负荷 / 报表关联显示）；三个列表均支持关键词搜索、全选查询结果 / 反选 / 清空后**批量启用、批量停用、批量设置排序值（0–9999）**；配置「联系我们」展示的开发者姓名与邮箱；查看角色权限与固定口径说明 |
 | 负荷管理 | 工作台下的全员负荷分析：可创建任意分组（科室 / 项目组 / 部门等），按关键词、部门、科室、项目、角色筛选成员并**批量添加到分组**；按日 / 月 / 季 / 年 / 任意时段对比全员计划工时、实际工时与任务数；「高级查询」支持成员姓名 / 账号 / 部门 / 科室模糊以及直接领导 / 间接领导筛选；阈值着色：日均 < 9h 绿色、9–10h 正常、> 10h 橙色、> 13h 红色；提供全员对比视图（工时 / 任务数条形对比 + 周期矩阵）与**自动按负荷严重程度排序的负荷看板** |
 | 使用说明 | 「支持」分类下提供完整使用说明：快速入门、角色权限、核心工作流流程图、任务状态机图（SVG）与允许流转清单、各模块操作要点、常见问题 |
-| 联系我们 | 展示系统开发者（默认刘昌元，`liuchangyuan@btl-auto.com`）与系统简介；联系信息由「系统配置 → 联系信息」维护，并同步到登录页底部 |
+| 联系我们 | 展示系统开发者（默认刘昌元，`liuchangyuan@btl-auto.com`）与系统简介；「关于本系统」展示**当前版本 v1.1.0**（随根目录 `VERSION` 迭代更新，接口返回同源版本）；联系信息由「系统配置 → 联系信息」维护，并同步到登录页底部 |
 | 皮肤与语言 | 3 套皮肤（松墨 / 海盐 / 暖砂，`data-theme` + CSS 变量）与中英文界面一键切换，偏好保存在浏览器 `localStorage` |
-| 架构与运维 | `department_id` 全数据表隔离（并冗余 `section_id`）；看板读物化表 `board_snapshots`；可选 Redis 读缓存接口；健康检查；生产引导管理员（默认归属「综合科」）；Excel / PDF / Word 导出；IIS 单站点发布脚本；**Windows 安装向导安装包**（自包含 .NET 运行时、自动建库建账号、注册自启动 Windows 服务、防火墙规则、中文向导） |
+| 架构与运维 | `department_id` 全数据表隔离（并冗余 `section_id`）；附件元数据表 `attachments` + 可配置本地上传目录；看板读物化表 `board_snapshots`；可选 Redis 读缓存接口；健康检查；生产引导管理员（默认归属「综合科」）；Excel / PDF / Word 导出；IIS 单站点发布脚本；**Windows 安装向导安装包**（自包含 .NET 运行时、自动建库建账号、注册自启动 Windows 服务、防火墙规则、中文向导） |
 
 ## 技术栈
 
 - 后端：ASP.NET Core 8（Controllers）+ EF Core 8.0.34 + Pomelo MySQL 8.0.3 + MySQL 8.0 + JWT Bearer + BackgroundService + Windows Service 宿主（`Microsoft.Extensions.Hosting.WindowsServices`）+ 可选 StackExchange.Redis + ClosedXML 0.105.1（Excel）+ DocumentFormat.OpenXml（Word .docx）+ PDFsharp-MigraDoc 6.2.4（PDF，自研中文字体解析器）
-- 前端：React 19 + TypeScript + Vite 7 + TanStack Query 5 + React Router 7 + @dnd-kit + lucide-react，纯 CSS 设计系统（无 UI 框架）；中英文词典（`src/i18n`）与主题偏好（`src/preferences`）
+- 前端：React 19 + TypeScript + Vite 7 + TanStack Query 5 + React Router 7 + @dnd-kit + lucide-react，纯 CSS 设计系统（无 UI 框架）；轻量富文本编辑器（`contentEditable` + 工具栏 + 白名单净化，无重型富文本依赖）；中英文词典（`src/i18n`）与主题偏好（`src/preferences`）
 - 测试：xUnit（真实 MySQL 集成测试，含 Excel / PDF / Word 导出读回验证）+ Vitest + Testing Library + Playwright Core（真实 Chrome 端到端，含 Excel / PDF / Word 下载验证）
 - 安装包：Inno Setup 6.7.4（`D:\TOOLS\InnoSetup6`）+ 自包含 win-x64 发布 + PowerShell 初始化脚本
 
@@ -46,14 +48,15 @@ backend/
 frontend/
   src/api/                   fetch 封装、类型、端点（含报表导出参数）
   src/auth/                  AuthContext（token + 当前用户）
-  src/components/            看板、弹窗、图表（TrendChart / HoursBarChart）、UserPicker、PasswordResetModal、LoadGroupMembersModal、MeetingFormModal、MeetingTodoBoard、MeetingTodoCreateModal、MeetingTodoEditModal、PreferencesControls、通用 UI
+  src/components/            看板、弹窗、图表（TrendChart / HoursBarChart）、UserPicker、PasswordResetModal、LoadGroupMembersModal、MeetingFormModal、MeetingTodoBoard、MeetingTodoCreateModal、MeetingTodoEditModal、RichTextEditor、RichTextView、AttachmentManager、PreferencesControls、通用 UI
   src/pages/                 Login / Board / Meetings / Tasks / WorkLogs / Summary / Load / Reports / Team / SystemConfig / Guide / Contact / NotFound
-  src/lib/                   日期与周期标签（含负荷默认范围）、项目展示格式化、会议类型 / 待办状态、状态机、查询键失效、乐观更新、防抖 hooks
+  src/lib/                   日期与周期标签（含负荷默认范围）、项目展示格式化、会议类型 / 待办状态、状态机、富文本净化 / 纯文本转换、附件校验与上传、版本号、查询键失效、乐观更新、防抖 hooks
   src/i18n/                  中文原文 → 英文映射、错误码英文映射、运行时语言
   src/preferences/           皮肤 / 语言上下文与首屏应用
-  src/styles/                tokens（三套皮肤变量与负荷等级配色）、基础、布局、组件、页面、new-features、round4
+  src/styles/                tokens（三套皮肤变量与负荷等级配色）、基础、布局、组件、页面、new-features、round4、round6（富文本 / 附件 / 版本）
   e2e/smoke.mjs              端到端冒烟脚本（覆盖前三轮功能并输出截图）
   e2e/round4.mjs             第四轮端到端冒烟脚本（高级查询 / 会议纪要 / 待办看板 / 批量操作 / Excel & Word 导出）
+  e2e/round6.mjs             第六轮端到端验收脚本（登录页精简 / 版本信息 / 富文本 / 附件上传下载删除，需独立演示库）
 installer/
   RdCenterTaskManagement.iss Inno Setup 安装向导脚本（MySQL / 服务 / 管理员配置、服务与防火墙注册）
   install-service.ps1        安装后初始化：建库建账号、写生产配置、注册 Windows 服务并启动自检
@@ -63,8 +66,9 @@ installer/
 docs/
   DEVELOPMENT_MAP.md         开发环节与细节地图（维护入口）
   DEPLOYMENT.md              Windows Server + IIS / 安装包部署手册
-  screenshots/               真实浏览器截图（45 张，覆盖四轮功能）
-backups/                     本地升级/迁移前自动生成的数据库备份（不提交 Git）
+  screenshots/               真实浏览器截图（50 张，覆盖六轮功能；本轮新增 46–50 并更新 01 登录页、29 联系我们）
+backups/ / uploads/          本地升级/迁移前自动生成的数据库备份与本地附件目录（均不提交 Git）
+VERSION                      当前系统版本号（v1.1.0），前后端 / 安装包 / Release 统一来源
 scripts/
   start-local-mysql.ps1      启动 D:\TOOLS 下的本地 MySQL
   setup-local-db.sql         本地开发/测试库与账号初始化
@@ -131,7 +135,7 @@ cd backend
 dotnet run --project src/RdCenter.Api
 ```
 
-首次启动会自动执行 EF 迁移与 `DemoDataSeeder`（4 个部门、10 个科室、4 个客户项目、15 名成员及 N+1/N+2 领导、36 个任务、28 条工时、2 个负荷分组、4 条会议纪要与 10 条会议待办、看板快照与默认联系信息）。已有旧库升级时：`AddSectionsConfigAndReports` 会为已有部门补充「{部门名}综合科」、回填各表 `section_id` 并写入默认联系信息；`AddProjectsAndLoadGroups` 新增 `projects` / `load_groups` / `load_group_members` 表与 `tasks.project_id` 字段；`AddMeetingsLeadersAndTodos` 为 `users` 增加 `direct_leader_id` / `indirect_leader_id`（SET NULL 外键）并新增 `meeting_minutes` / `meeting_todos` / `meeting_todo_logs` 表（历史数据保留，领导需后续配置）。
+首次启动会自动执行 EF 迁移与 `DemoDataSeeder`（4 个部门、10 个科室、4 个客户项目、15 名成员及 N+1/N+2 领导、36 个任务、28 条工时、2 个负荷分组、4 条会议纪要与 10 条会议待办、看板快照与默认联系信息）。已有旧库升级时：`AddSectionsConfigAndReports` 会为已有部门补充「{部门名}综合科」、回填各表 `section_id` 并写入默认联系信息；`AddProjectsAndLoadGroups` 新增 `projects` / `load_groups` / `load_group_members` 表与 `tasks.project_id` 字段；`AddMeetingsLeadersAndTodos` 为 `users` 增加 `direct_leader_id` / `indirect_leader_id`（SET NULL 外键）并新增 `meeting_minutes` / `meeting_todos` / `meeting_todo_logs` 表；第六轮 `AddRichTextAndAttachments` 将 `tasks.description`、`meeting_minutes.content/decisions`、`meeting_todos.description` 扩展为 `longtext` 并新增 `attachments` 表（全部为增量变更，历史数据保留）。本地启动脚本将附件目录设为仓库根目录 `uploads\`（`Attachments__UploadDirectory`）。
 
 ### 3. 启动前端（:5173，代理 /api 到 :5080）
 
@@ -175,7 +179,7 @@ npm run dev
 
 数据保护机制：
 - 应用启动迁移前（`DatabaseBackup`）：数据库已有表结构且存在待执行迁移时，自动调用 `mysqldump` 备份到 `Database:BackupDirectory`（本地为 `backups\`，服务/安装包为 `C:\ProgramData\RdCenterTaskManagement\backups\`），默认保留最近 20 份；备份失败默认中止启动（`Database:AllowMigrateWithoutBackup=true` 才可跳过）。
-- 演示种子（`DemoDataSeeder`）：仅当成员、部门、任务、工时、项目、负荷分组、会议纪要、系统设置**全部为空**时才写入演示数据；只要存在任何已有业务数据就跳过并记录日志，不会覆盖或清空。
+- 演示种子（`DemoDataSeeder`）：仅当成员、部门、任务、工时、项目、负荷分组、会议纪要等业务数据**全部为空**时才写入演示数据（迁移脚本写入的两条默认联系信息不计入业务数据）；只要存在任何已有业务数据就跳过并记录日志，不会覆盖或清空。
 - 安装包升级：安装脚本在修改数据库前检测已有表结构并强制 `mysqldump` 备份（失败中止安装），保留原 JWT 密钥（避免全员退出登录）并备份旧 `appsettings.Production.json`；不执行任何 `DROP`/`TRUNCATE`。
 - `reset-demo-data.sql` 增加了安全检查：发现非演示成员（演示账号及测试账号 `e2epwd` 之外）或非演示项目时立即报错中止，不再清空数据；仅用于开发/自动化测试空库。
 
@@ -192,18 +196,18 @@ npm run dev
 
 > 警告：该脚本只适用于本地开发 / 自动化测试的演示空库；若库中存在非演示成员或项目会被安全检查拒绝执行。**切勿在真实数据或升级过程中使用。**
 
-然后重启后端（Development 环境且数据库无任何用户时会重新灌入演示数据）。脚本同时清空 `meeting_todo_logs`、`meeting_todos`、`meeting_minutes`、`sections`、`system_settings`、`projects`、`load_groups` 与 `load_group_members`。
+然后重启后端（Development 环境且数据库无任何用户时会重新灌入演示数据）。脚本同时清空 `attachments`、`meeting_todo_logs`、`meeting_todos`、`meeting_minutes`、`sections`、`system_settings`、`projects`、`load_groups` 与 `load_group_members`。
 
 ## 验证命令与当前结果
 
 | 验证项 | 命令 | 结果 |
 | --- | --- | --- |
-| 后端单元 + 集成测试 | `dotnet test backend/RdCenter.sln` | **97 通过 / 0 失败**（57 纯单元 + 40 集成，真实 MySQL 测试库 + 触发器 + WebApplicationFactory；含 N+1/N+2 领导与成员批量修改、配置批量操作、会议纪要与待办全流程 / 权限 / 看板 / Excel & Word 导出读回、工时 / 汇总 / 负荷 / 报表高级查询、看板领导字段；新增 `UpgradePreservationTests` 4 项：已有数据时跳过演示种子、强制备份生成可恢复 SQL、存在待执行迁移时自动备份、迁移初始化保留既有数据） |
-| 前端单元测试 | `cd frontend && npm test` | **39 通过 / 0 失败**（7 个测试文件，含 TrendChart、项目格式化、负荷默认范围与季度周期标签、中英文 / 错误码本地化；新增约 250 条英文文案，共约 1140 条） |
-| 前端类型检查与构建 | `cd frontend && npm run typecheck && npm run build` | 通过，产物 `frontend/dist`（JS 约 777 KB / gzip 约 227 KB，CSS 约 119 KB / gzip 约 21 KB） |
-| 端到端冒烟（真实 Chrome） | `cd frontend && node e2e/smoke.mjs`；`node e2e/round4.mjs` | 两套脚本均通过且无浏览器控制台错误：`smoke.mjs` 覆盖前三轮主链路并刷新既有截图；`round4.mjs` 覆盖敏捷看板独立会议纪要与待办看板（本人维护 / 领导可见下属）、工时日志 / 工时汇总 / 负荷管理 / 系统报表高级查询、会议纪要新建 / 过滤团队并批量指派待办 / 维护关闭 / **Excel 与 Word 真实下载**、成员 N+1/N+2 领导列 / 高级查询 / 全选筛选结果并批量修改、系统配置搜索 / 全选 / 批量设置排序、英文导航；截图输出 `docs/screenshots/`（45 张，新增 40–45） |
+| 后端单元 + 集成测试 | `dotnet test backend/RdCenter.sln` | **102 通过 / 0 失败**（57 纯单元 + 45 集成，真实 MySQL 测试库 + 触发器 + WebApplicationFactory；含 N+1/N+2 领导与成员批量修改、配置批量操作、会议纪要与待办全流程 / 权限 / 看板 / Excel & Word 导出读回、高级查询、升级数据保护；第六轮新增：富文本服务端净化与长文本保存、附件上传 / 下载 / 权限校验 / 类型与大小限制 / 级联清理、版本接口、全新库仅含默认联系信息时仍正确种子演示数据） |
+| 前端单元测试 | `cd frontend && npm test` | **44 通过 / 0 失败**（8 个测试文件；新增 `richText.test.ts`：XSS 净化 / 纯文本兼容 / 空内容规范化 / 链接协议校验 / 版本号；中英文词典共 1197 条且无重复键） |
+| 前端类型检查与构建 | `cd frontend && npm run typecheck && npm run build` | 通过，产物 `frontend/dist`（JS 约 804 KB，CSS 约 127 KB） |
+| 端到端验收（真实 Chrome） | `cd frontend && BASE_URL=http://localhost:5082 node e2e/round6.mjs`（独立演示库 + API :5082） | **第六轮通过且无浏览器控制台错误**：登录页无多余文案、联系我们展示 v1.1.0、任务 / 会议 / 待办富文本创建与详情渲染、附件创建时待上传 + 编辑时上传 / 删除 + 真实下载内容校验、英文界面 Attachments 文案；截图输出 `docs/screenshots/`（50 张，新增 46–50 并更新 01、29）。`smoke.mjs` / `round4.mjs` 本轮未对含真实数据的开发库运行（避免写入/重置用户数据）；第五轮前已验证通过 |
 | 发布产物单站点冒烟 | 见 `docs/DEPLOYMENT.md` | `dist/publish` 与自包含安装载荷在 Production 模式下验证：`/`、`/board`、`/meetings`、`/load`、`/guide` 等 SPA 回退、登录、会议 / 看板 / 项目 / 负荷接口、会议 Word 导出、静态资源缓存头、`/api/*` 404 JSON |
-| Windows 安装包 | `scripts\build-installer.ps1` / `ISCC.exe installer\RdCenterTaskManagement.iss` | 编译通过，生成 `dist/RdCenterTaskManagement-Setup-1.0.0.exe`（约 48 MB，内置自包含 .NET 8 运行时）；安装脚本通过 PowerShell 语法检查；**未在本机实际运行安装向导**（当前自动化环境禁止执行带提权/服务/防火墙/ExecutionPolicy 绕过动作的安装程序），需由管理员双击交互完成或按 `installer\README-INSTALL.txt` 验证 |
+| Windows 安装包 | 前端构建 + 自包含发布 + `ISCC.exe installer\RdCenterTaskManagement.iss`（等价于 `scripts\build-installer.ps1`） | 编译通过，生成 `dist/RdCenterTaskManagement-Setup-1.1.0.exe`（约 46 MB，内置自包含 .NET 8 运行时）；自包含载荷 Production 模式冒烟通过（`/api/health`、`/api/system/contact` 返回 `version: 1.1.0`、首页可访问）；安装 / 卸载 / 构建脚本通过 PowerShell 语法解析；**未在本机实际运行安装向导**（当前自动化环境禁止执行带提权/服务/防火墙/ExecutionPolicy 绕过动作的安装程序），需由管理员双击交互完成或按 `installer\README-INSTALL.txt` 验证 |
 
 一键脚本（需允许本地脚本执行）：
 
@@ -221,7 +225,7 @@ powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1
 
 或手动等价步骤：构建前端并复制到 `backend/src/RdCenter.Api/wwwroot` → `dotnet publish -c Release -r win-x64 --self-contained true -o dist/installer-app` → `D:\TOOLS\InnoSetup6\ISCC.exe installer\RdCenterTaskManagement.iss`。
 
-产物：`dist/RdCenterTaskManagement-Setup-1.0.0.exe`（约 48 MB，含自包含 .NET 8 运行时，无需目标机安装 .NET）。
+产物：`dist/RdCenterTaskManagement-Setup-1.1.0.exe`（约 46 MB，含自包含 .NET 8 运行时，无需目标机安装 .NET）；`scripts/build-installer.ps1` 会从仓库根目录 `VERSION` 自动同步安装包版本。
 
 安装向导（简体中文）步骤：
 1. 选择安装目录（默认 `C:\Program Files\RdCenterTaskManagement`）。
@@ -260,18 +264,21 @@ powershell -ExecutionPolicy Bypass -File scripts\build-release.ps1
 - **数据升级与保留**：升级只执行 EF 增量迁移，不删除任何业务表/数据；迁移前自动 `mysqldump` 备份（应用启动 + 安装脚本双重备份），备份失败默认中止升级；`DemoDataSeeder` 仅在全新空库写入演示数据；`upgrade-system.bat` 负责本地安全升级并在升级前后对比核心表数据量；`reset-demo-data.sql` 仅用于空库演示/测试且带非演示数据拦截。
 - **模块命名约定**：一级功能模块统一为四字命名（敏捷看板 / 会议纪要 / 任务管理 / 工时日志 / 工时汇总 / 负荷管理 / 系统报表 / 成员管理 / 系统配置 / 使用说明 / 联系我们）。
 - **组织归属**：`users`、`tasks`、`work_logs`、`task_status_history`、`board_snapshots` 全部带 `department_id` 并冗余 `section_id`；任务部门 / 科室由负责人决定；成员调部门或科室时在事务内同步历史数据归属。
-- **无状态**：JWT 不依赖 Session；每次请求回查账号启用状态与 `token_version`，停用或改密 / 复位密码后旧令牌立即失效；不落本地上传文件。角色为最小模型：管理员 / 部门经理 / 成员。
+- **富文本与附件**：任务描述、会议内容 / 决议、待办说明支持富文本（前端展示按标签白名单净化，后端保存时移除非白名单危险标签 / 事件属性 / 危险协议）；`attachments` 表记录归属对象（`task` / `meeting` / `meeting_todo`）、`department_id` 与元信息，文件本体以随机 GUID 文件名存入可配置上传目录（Windows 默认 `C:\ProgramData\RdCenterTaskManagement\uploads`，安装包写入生产配置并在升级时沿用旧目录）。上传 / 删除权限与对象维护权限一致（任务：管理员 / 本部门经理 / 负责人；会议：创建者 / 管理员；待办：负责人 / 创建者 / 管理员，关闭后仅创建者 / 管理员），所有启用成员可下载；支持 `.pdf/.doc/.docx/.xls/.xlsx/.ppt/.pptx/.txt/.md/.csv/.png/.jpg/.zip` 等常见类型，单个 ≤ 20 MB，每个对象最多 20 个；删除任务 / 会议 / 待办时同步清理附件与文件。
+- **无状态**：JWT 不依赖 Session；每次请求回查账号启用状态与 `token_version`，停用或改密 / 复位密码后旧令牌立即失效；除附件文件本体按上述目录持久化外，应用层无状态。角色为最小模型：管理员 / 部门经理 / 成员。
 - **缓存**：`IBoardReadCache` 抽象；默认 `NoOp`，配置 `Cache:Provider=Redis` 即可接入（Redis 不可用时自动降级读表）。
 - **时区**：业务日期按 `App:TimeZone`（默认 `Asia/Shanghai`）计算；时间戳以 UTC 存 MySQL，日志日期用 `date` 列。
 - **说明文档**：应用内「使用说明」页面包含状态机 SVG 与核心工作流流程图；维护地图见 `docs/DEVELOPMENT_MAP.md`。
 
 ## 明确不做（沿用第一轮边界）
 
-甘特图、复杂 RBAC、微服务、多租户计费、消息通知中心、移动端适配（窄屏可用但不做专门 App / H5 适配）。未包含附件上传（避免应用层本地文件与无状态冲突）、刷新令牌 / 忘记密码邮件（管理员可复位密码）、实时推送（看板 60 秒轮询 + 写操作即时刷新）、账号硬删除（用停用代替）。
+甘特图、复杂 RBAC、微服务、多租户计费、消息通知中心、移动端适配（窄屏可用但不做专门 App / H5 适配）。不含富文本内嵌图片上传 / 附件在线预览（任务、会议、待办的附件以安全鉴权下载方式获取）、刷新令牌 / 忘记密码邮件（管理员可复位密码）、实时推送（看板 60 秒轮询 + 写操作即时刷新）、账号硬删除（用停用代替）。
 
 ## 本轮验证环境
 
 - Windows 11，.NET SDK 8.0.428，Node v24.14.1 / npm 11.18.0，MySQL 8.0.27（`D:\TOOLS\MySQL\MySQL Server 8.0`），Chrome 149（`D:\TOOLS\chrome-win\chrome.exe`）
 - 新增到 `D:\TOOLS` 的工具：`dotnet-ef 8.0.34`（`D:\TOOLS\dotnet-tools`）、MySQL 本地数据目录、`my.ini` 与启动日志、Inno Setup 6.7.4（`D:\TOOLS\InnoSetup6`）
+- 第六轮已对当前开发库执行增量迁移（`AddRichTextAndAttachments`）并校验数据保留：迁移前自动备份 `backups\rd_center_tasks-before-migration-1m-20261217-114811.sql`；升级后成员 17、部门 5、任务 41、工时 31、项目 8、会议纪要 4、会议待办 10、科室 10 全部保留，演示种子被守卫跳过；本地系统 http://localhost:5080 运行 v1.1.0。
+- 第六轮端到端验证使用独立临时数据库 `rd_center_tasks_e2e_r6`（验证后已删除），未向开发库写入测试数据，也未执行 `reset-demo-data.sql`。
 - 未在本机安装 IIS 与 Redis 服务：IIS 部署以 `dotnet publish` 产物 + `web.config` + Production 模式单站点冒烟验证；Redis 适配器已通过编译与接口级缓存测试（测试用内存缓存替身），未连接真实 Redis 实例
 - Windows 安装包已编译并通过脚本语法检查与自包含载荷 Production 冒烟；受当前自动化环境的安全策略限制，未在本机执行带服务注册、防火墙规则与提权动作的安装向导，请在管理员权限下手动验证安装与卸载流程

@@ -6,6 +6,9 @@ import { meetingsApi } from '../api/endpoints';
 import type { MeetingTodo, MeetingTodoStatus, UserOption } from '../api/types';
 import { useI18n } from '../preferences/PreferencesContext';
 import { TODO_STATUSES, todoStatusLabel } from '../lib/meeting';
+import { normalizeRichText } from '../lib/richText';
+import { AttachmentManager } from './AttachmentManager';
+import { RichTextEditor } from './RichTextEditor';
 import { Modal } from './Modal';
 import { useToast } from './Toast';
 import { Button, Field } from './ui';
@@ -61,7 +64,7 @@ export function MeetingTodoEditModal({ open, todo, onClose }: MeetingTodoEditMod
       const nextAssigneeId = todo.canReassign ? assignee?.id ?? todo.assigneeId : todo.assigneeId;
       await meetingsApi.updateTodo(todo.id, {
         title: title.trim(),
-        description: description.trim() ? description.trim() : null,
+        description: normalizeRichText(description),
         dueDate: dueDate || null,
         assigneeId: nextAssigneeId,
       });
@@ -84,6 +87,11 @@ export function MeetingTodoEditModal({ open, todo, onClose }: MeetingTodoEditMod
     setFormError('');
     if (!title.trim()) {
       setTitleError(t('请填写待办事项。'));
+      return;
+    }
+    const cleanDescription = normalizeRichText(description);
+    if (cleanDescription && cleanDescription.length > 50000) {
+      setFormError(t('待办说明不能超过 50000 个字符。'));
       return;
     }
     setTitleError('');
@@ -130,15 +138,17 @@ export function MeetingTodoEditModal({ open, todo, onClose }: MeetingTodoEditMod
             maxLength={200}
           />
         </Field>
-        <Field label={t('详细说明')} className="span-2">
-          <textarea
-            className="textarea"
-            rows={3}
+        <div className="field span-2">
+          <span className="field-label">{t('详细说明')}</span>
+          <RichTextEditor
             value={description}
-            onChange={(event) => setDescription(event.target.value)}
-            maxLength={2000}
+            onChange={setDescription}
+            placeholder={t('补充交付要求或验收标准，支持标题、加粗、列表与链接等排版')}
+            ariaLabel={t('待办详细说明')}
+            minHeight={96}
+            disabled={mutation.isPending}
           />
-        </Field>
+        </div>
         <Field label={t('截止日期')}>
           <input className="input" type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} />
         </Field>
@@ -164,6 +174,20 @@ export function MeetingTodoEditModal({ open, todo, onClose }: MeetingTodoEditMod
               placeholder={t('输入姓名/账号搜索负责人')}
               allowClear={false}
               ariaLabel={t('待办负责人')}
+            />
+          </div>
+        )}
+        {todo && (
+          <div className="span-2">
+            <AttachmentManager
+              entityType="meeting_todo"
+              entityId={todo.id}
+              attachments={todo.attachments}
+              canEdit={todo.canEdit}
+              onChanged={() => {
+                queryClient.invalidateQueries({ queryKey: ['meetings'] });
+                queryClient.invalidateQueries({ queryKey: ['board'] });
+              }}
             />
           </div>
         )}

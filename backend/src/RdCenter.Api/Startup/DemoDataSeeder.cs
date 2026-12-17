@@ -26,7 +26,11 @@ public static class DemoDataSeeder
         var existingProjects = await db.Projects.CountAsync(ct);
         var existingMeetingMinutes = await db.MeetingMinutes.CountAsync(ct);
         var existingLoadGroups = await db.LoadGroups.CountAsync(ct);
-        var existingSettings = await db.SystemSettings.CountAsync(ct);
+        // 迁移脚本会为“联系我们”写入两条默认联系信息，它们不属于用户业务数据；
+        // 新建空库时不能因为存在这两条默认设置而跳过演示数据初始化。
+        var existingSettings = await db.SystemSettings.CountAsync(s =>
+            s.SettingKey != SystemSettingService.ContactDeveloperKey &&
+            s.SettingKey != SystemSettingService.ContactEmailKey, ct);
         if (existingUsers > 0 || existingDepartments > 0 || existingTasks > 0 || existingLogs > 0 || existingProjects > 0
             || existingMeetingMinutes > 0 || existingLoadGroups > 0 || existingSettings > 0)
         {

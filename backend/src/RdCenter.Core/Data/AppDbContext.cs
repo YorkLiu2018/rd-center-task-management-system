@@ -22,6 +22,7 @@ public class AppDbContext : DbContext
     public DbSet<MeetingMinute> MeetingMinutes => Set<MeetingMinute>();
     public DbSet<MeetingTodo> MeetingTodos => Set<MeetingTodo>();
     public DbSet<MeetingTodoLog> MeetingTodoLogs => Set<MeetingTodoLog>();
+    public DbSet<Attachment> Attachments => Set<Attachment>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -79,7 +80,7 @@ public class AppDbContext : DbContext
             e.ToTable("tasks");
             e.HasKey(x => x.Id);
             e.Property(x => x.Title).HasMaxLength(200).IsRequired();
-            e.Property(x => x.Description).HasMaxLength(2000);
+            e.Property(x => x.Description).HasColumnType("longtext");
             e.Property(x => x.Status).HasMaxLength(20).IsRequired();
             e.Property(x => x.EstimatedHours).HasColumnType("decimal(7,2)");
             e.Property(x => x.ActualHours).HasColumnType("decimal(7,2)");
@@ -176,8 +177,8 @@ public class AppDbContext : DbContext
             e.Property(x => x.MeetingType).HasMaxLength(20).IsRequired();
             e.Property(x => x.Location).HasMaxLength(200);
             e.Property(x => x.Attendees).HasMaxLength(1000);
-            e.Property(x => x.Content).HasMaxLength(8000);
-            e.Property(x => x.Decisions).HasMaxLength(4000);
+            e.Property(x => x.Content).HasColumnType("longtext");
+            e.Property(x => x.Decisions).HasColumnType("longtext");
             e.HasIndex(x => new { x.MeetingDate, x.MeetingType }).HasDatabaseName("ix_meeting_minutes_meeting_date_type");
             e.HasIndex(x => x.DepartmentId).HasDatabaseName("ix_meeting_minutes_department_id");
             e.HasIndex(x => x.SectionId).HasDatabaseName("ix_meeting_minutes_section_id");
@@ -194,7 +195,7 @@ public class AppDbContext : DbContext
             e.ToTable("meeting_todos");
             e.HasKey(x => x.Id);
             e.Property(x => x.Title).HasMaxLength(200).IsRequired();
-            e.Property(x => x.Description).HasMaxLength(2000);
+            e.Property(x => x.Description).HasColumnType("longtext");
             e.Property(x => x.Status).HasMaxLength(20).IsRequired();
             e.Property(x => x.ProgressNote).HasMaxLength(1000);
             e.HasIndex(x => x.MeetingId).HasDatabaseName("ix_meeting_todos_meeting_id");
@@ -218,6 +219,21 @@ public class AppDbContext : DbContext
             e.HasIndex(x => x.DepartmentId).HasDatabaseName("ix_meeting_todo_logs_department_id");
             e.HasOne(x => x.Todo).WithMany(t => t.Logs).HasForeignKey(x => x.MeetingTodoId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(x => x.CreatedBy).WithMany().HasForeignKey(x => x.CreatedById).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<Attachment>(e =>
+        {
+            e.ToTable("attachments");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.EntityType).HasMaxLength(32).IsRequired();
+            e.Property(x => x.FileName).HasMaxLength(255).IsRequired();
+            e.Property(x => x.StoredName).HasMaxLength(128).IsRequired();
+            e.Property(x => x.ContentType).HasMaxLength(128).IsRequired();
+            e.HasIndex(x => new { x.EntityType, x.EntityId }).HasDatabaseName("ix_attachments_entity_type_entity_id");
+            e.HasIndex(x => x.DepartmentId).HasDatabaseName("ix_attachments_department_id");
+            e.HasIndex(x => x.UploadedById).HasDatabaseName("ix_attachments_uploaded_by_id");
+            e.HasOne(x => x.UploadedBy).WithMany().HasForeignKey(x => x.UploadedById).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Department>().WithMany().HasForeignKey(x => x.DepartmentId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<SystemSetting>(e =>

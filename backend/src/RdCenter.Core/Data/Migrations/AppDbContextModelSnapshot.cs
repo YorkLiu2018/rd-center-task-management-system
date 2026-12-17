@@ -22,6 +22,73 @@ namespace RdCenter.Core.Data.Migrations
 
             MySqlModelBuilderExtensions.AutoIncrementColumns(modelBuilder);
 
+            modelBuilder.Entity("RdCenter.Core.Domain.Attachment", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)")
+                        .HasColumnName("content_type");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("created_at");
+
+                    b.Property<long>("DepartmentId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("department_id");
+
+                    b.Property<long>("EntityId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("entity_id");
+
+                    b.Property<string>("EntityType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)")
+                        .HasColumnName("entity_type");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)")
+                        .HasColumnName("file_name");
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("bigint")
+                        .HasColumnName("size_bytes");
+
+                    b.Property<string>("StoredName")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)")
+                        .HasColumnName("stored_name");
+
+                    b.Property<long>("UploadedById")
+                        .HasColumnType("bigint")
+                        .HasColumnName("uploaded_by_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DepartmentId")
+                        .HasDatabaseName("ix_attachments_department_id");
+
+                    b.HasIndex("UploadedById")
+                        .HasDatabaseName("ix_attachments_uploaded_by_id");
+
+                    b.HasIndex("EntityType", "EntityId")
+                        .HasDatabaseName("ix_attachments_entity_type_entity_id");
+
+                    b.ToTable("attachments", (string)null);
+                });
+
             modelBuilder.Entity("RdCenter.Core.Domain.BoardSnapshot", b =>
                 {
                     b.Property<long>("UserId")
@@ -188,8 +255,7 @@ namespace RdCenter.Core.Data.Migrations
                         .HasColumnName("attendees");
 
                     b.Property<string>("Content")
-                        .HasMaxLength(8000)
-                        .HasColumnType("varchar(8000)")
+                        .HasColumnType("longtext")
                         .HasColumnName("content");
 
                     b.Property<DateTime>("CreatedAt")
@@ -201,8 +267,7 @@ namespace RdCenter.Core.Data.Migrations
                         .HasColumnName("created_by_id");
 
                     b.Property<string>("Decisions")
-                        .HasMaxLength(4000)
-                        .HasColumnType("varchar(4000)")
+                        .HasColumnType("longtext")
                         .HasColumnName("decisions");
 
                     b.Property<long>("DepartmentId")
@@ -288,8 +353,7 @@ namespace RdCenter.Core.Data.Migrations
                         .HasColumnName("department_id");
 
                     b.Property<string>("Description")
-                        .HasMaxLength(2000)
-                        .HasColumnType("varchar(2000)")
+                        .HasColumnType("longtext")
                         .HasColumnName("description");
 
                     b.Property<DateOnly?>("DueDate")
@@ -557,8 +621,7 @@ namespace RdCenter.Core.Data.Migrations
                         .HasColumnName("department_id");
 
                     b.Property<string>("Description")
-                        .HasMaxLength(2000)
-                        .HasColumnType("varchar(2000)")
+                        .HasColumnType("longtext")
                         .HasColumnName("description");
 
                     b.Property<DateOnly>("DueDate")
@@ -835,6 +898,23 @@ namespace RdCenter.Core.Data.Migrations
                         .HasDatabaseName("ix_work_logs_user_id_log_date");
 
                     b.ToTable("work_logs", (string)null);
+                });
+
+            modelBuilder.Entity("RdCenter.Core.Domain.Attachment", b =>
+                {
+                    b.HasOne("RdCenter.Core.Domain.Department", null)
+                        .WithMany()
+                        .HasForeignKey("DepartmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("RdCenter.Core.Domain.User", "UploadedBy")
+                        .WithMany()
+                        .HasForeignKey("UploadedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("UploadedBy");
                 });
 
             modelBuilder.Entity("RdCenter.Core.Domain.BoardSnapshot", b =>

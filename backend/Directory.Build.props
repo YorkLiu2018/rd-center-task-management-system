@@ -1,0 +1,7 @@
+<Project>
+  <PropertyGroup>
+    <!-- 单一版本来源：仓库根目录 VERSION 文件（每次迭代发版只需更新该文件）。 -->
+    <Version>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)..\VERSION').Trim())</Version>
+    <InformationalVersion>$(Version)</InformationalVersion>
+  </PropertyGroup>
+</Project>

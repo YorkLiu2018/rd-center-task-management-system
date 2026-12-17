@@ -92,6 +92,14 @@ const EN_ERROR_MESSAGES: Record<string, string> = {
   LOAD_GROUP_FORBIDDEN: 'Only the group creator or an administrator can modify this group.',
   LOAD_GROUP_MEMBER_NOT_FOUND: 'This member is not in the group.',
   UNAUTHENTICATED: 'Please sign in first.',
+  ATTACHMENT_FILE_REQUIRED: 'Please choose a file to upload.',
+  ATTACHMENT_EMPTY: 'Empty files cannot be uploaded.',
+  ATTACHMENT_TOO_LARGE: 'The attachment exceeds the size limit.',
+  ATTACHMENT_TYPE_NOT_ALLOWED: 'This file type is not supported.',
+  ATTACHMENT_LIMIT_EXCEEDED: 'This item already has the maximum number of attachments.',
+  ATTACHMENT_NOT_FOUND: 'Attachment not found.',
+  ATTACHMENT_FILE_MISSING: 'The attachment file is missing from storage.',
+  INVALID_ENTITY_TYPE: 'Unsupported attachment target type.',
 };
 
 export function localizeError(locale: Locale, code: string | undefined, status: number | undefined, fallback: string): string {

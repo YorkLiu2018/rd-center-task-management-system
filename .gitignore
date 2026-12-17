@@ -15,6 +15,7 @@ backend/src/RdCenter.Api/wwwroot/
 dist/
 logs/
 backups/
+uploads/
 *.log
 backend/api-dev.log
 frontend/vite-dev.log

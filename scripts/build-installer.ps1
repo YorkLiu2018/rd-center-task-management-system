@@ -15,6 +15,18 @@ if (-not $isccCandidates -or $isccCandidates.Count -eq 0) {
 }
 $iscc = $isccCandidates[0]
 
+$versionFile = Join-Path $root 'VERSION'
+$appVersion = if (Test-Path -LiteralPath $versionFile) { (Get-Content -LiteralPath $versionFile -Raw).Trim() } else { '' }
+if ([string]::IsNullOrWhiteSpace($appVersion)) { throw 'VERSION file is missing or empty.' }
+
+$issPath = Join-Path $root 'installer\RdCenterTaskManagement.iss'
+$issText = [System.IO.File]::ReadAllText($issPath)
+$issUpdated = [regex]::Replace($issText, '(?m)^#define MyAppVersion ".*"$', ('#define MyAppVersion "' + $appVersion + '"'))
+if ($issUpdated -ne $issText) {
+    [System.IO.File]::WriteAllText($issPath, $issUpdated, (New-Object System.Text.UTF8Encoding($true)))
+    Write-Host "Synced installer version to $appVersion"
+}
+
 Push-Location $root
 try {
     Write-Host '[1/4] Building frontend...'
@@ -39,7 +51,7 @@ try {
     Write-Host '[4/4] Compiling installer with Inno Setup...'
     & $iscc (Join-Path $root 'installer\RdCenterTaskManagement.iss')
     if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
-    Write-Host 'Installer built: dist\RdCenterTaskManagement-Setup-1.0.0.exe'
+    Write-Host "Installer built: dist\RdCenterTaskManagement-Setup-$appVersion.exe"
 } finally {
     Pop-Location
 }

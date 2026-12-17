@@ -236,6 +236,25 @@ public class MeetingTodo
     public ICollection<MeetingTodoLog> Logs { get; set; } = new List<MeetingTodoLog>();
 }
 
+/// <summary>附件元数据：文件本体存储于可配置的上传目录，数据库仅记录归属对象、权限与元信息。</summary>
+public class Attachment
+{
+    public long Id { get; set; }
+    /// <summary>task | meeting | meeting_todo</summary>
+    public string EntityType { get; set; } = string.Empty;
+    public long EntityId { get; set; }
+    public long DepartmentId { get; set; }
+    public string FileName { get; set; } = string.Empty;
+    /// <summary>落盘文件名（随机 GUID + 扩展名），不直接使用用户文件名以避免路径穿越。</summary>
+    public string StoredName { get; set; } = string.Empty;
+    public string ContentType { get; set; } = "application/octet-stream";
+    public long SizeBytes { get; set; }
+    public long UploadedById { get; set; }
+    public DateTime CreatedAt { get; set; }
+
+    public User? UploadedBy { get; set; }
+}
+
 /// <summary>待办进展记录：追加式记录状态变化与进展说明。</summary>
 public class MeetingTodoLog
 {

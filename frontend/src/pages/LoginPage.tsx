@@ -93,7 +93,6 @@ export function LoginPage() {
         </div>
 
         <div className="poster-copy">
-          <p className="poster-lead">{t('每天站会，按人过进展。')}</p>
           <h1 className="poster-title">
             {t('把今天的进展，')}
             <br />

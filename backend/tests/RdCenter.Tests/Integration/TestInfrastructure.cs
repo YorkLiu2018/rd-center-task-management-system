@@ -68,6 +68,9 @@ public sealed class TestWebAppFactory : WebApplicationFactory<Program>
         Environment.SetEnvironmentVariable("Board__BackgroundRefreshEnabled", "false");
         Environment.SetEnvironmentVariable("Board__RefreshIntervalSeconds", "3600");
         Environment.SetEnvironmentVariable("Cache__Provider", "None");
+        Environment.SetEnvironmentVariable("Attachments__UploadDirectory", Path.Combine(Path.GetTempPath(), "rdcenter-tests-uploads"));
+        Environment.SetEnvironmentVariable("Attachments__MaxFileSizeBytes", "65536");
+        Environment.SetEnvironmentVariable("Attachments__MaxPerEntity", "20");
     }
 
     /// <summary>
@@ -168,7 +171,7 @@ public sealed class IntegrationTestFixture : IAsyncLifetime
             await db.Database.ExecuteSqlRawAsync("SET FOREIGN_KEY_CHECKS = 0");
             foreach (var table in new[]
                      {
-                         "meeting_todo_logs", "meeting_todos", "meeting_minutes",
+                         "attachments", "meeting_todo_logs", "meeting_todos", "meeting_minutes",
                          "task_status_history", "work_logs", "board_snapshots", "tasks",
                          "load_group_members", "load_groups", "projects", "users",
                          "sections", "departments", "system_settings",

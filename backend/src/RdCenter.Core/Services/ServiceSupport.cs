@@ -60,6 +60,19 @@ internal static class ServiceSupport
         return trimmed;
     }
 
+    /// <summary>富文本可选字段：基础净化、去除仅含空标签的内容，并按 HTML 字符数限制长度。</summary>
+    public static string? OptionalRichText(string? value, string fieldLabel, int maxLength, string code = "VALIDATION_ERROR")
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        var sanitized = RichTextSanitizer.Sanitize(value);
+        if (!RichTextSanitizer.HasVisibleContent(sanitized)) return null;
+        if (sanitized.Length > maxLength)
+        {
+            throw AppException.BadRequest(code, $"{fieldLabel}内容过长，请控制在 {maxLength} 个字符以内。");
+        }
+        return sanitized;
+    }
+
     public static decimal RequireHours(decimal hours, decimal min, decimal max, string fieldLabel, bool quarterStep = true)
     {
         if (decimal.Round(hours, 2) != hours)

@@ -1,5 +1,6 @@
-研发中心北辰管理系统 - Windows 安装说明
-========================================
+研发中心北辰管理系统（v1.1.0）- Windows 安装说明
+================================================
+版本说明：安装包版本由项目根目录 VERSION 文件统一同步；安装完成后可在系统「联系我们 → 关于本系统」查看当前版本号。
 
 一、前置条件
 1. Windows 10 / 11 或 Windows Server 2019 / 2022（64 位）。
@@ -8,7 +9,7 @@
 3. 使用管理员身份运行安装包（用于创建 Windows 服务与防火墙规则）。
 
 二、安装步骤
-1. 双击运行 RdCenterTaskManagement-Setup-1.0.0.exe。
+1. 双击运行 RdCenterTaskManagement-Setup-1.1.0.exe。
 2. 选择安装目录（默认 C:\Program Files\RdCenterTaskManagement）。
 3. 填写 MySQL 连接信息：
    - MySQL 主机 / 端口（默认 127.0.0.1:3306）
@@ -22,7 +23,7 @@
 
 三、静默安装（可选，用于批量部署）
 安装包支持通过命令行参数覆盖向导默认值：
-  RdCenterTaskManagement-Setup-1.0.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART ^
+  RdCenterTaskManagement-Setup-1.1.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART ^
     /DIR="D:\RdCenterTaskManagement" ^
     /PORT=5080 /DBHOST=127.0.0.1 /DBPORT=3306 /DBNAME=rd_center_tasks ^
     /DBUSER=rd_app /DBPASSWORD=YourDbPassword /DBROOTUSER=root /DBROOTPASSWORD=YourRootPassword ^
@@ -41,9 +42,13 @@
 - 安装脚本执行 CREATE DATABASE IF NOT EXISTS / 授权等操作，不会 DROP 数据库或表；升级时请保持
   数据库名、主机与端口与原版本一致（默认 rd_center_tasks，可直接沿用向导默认值）。
 - 演示数据仅在新装且数据库完全为空时写入；已有任何成员/任务/工时/项目/会议数据时不会写入演示数据。
+- 附件存储：本版本新增任务、会议纪要、待办附件上传。附件文件保存在
+  C:\ProgramData\RdCenterTaskManagement\uploads\（由生产配置 Attachments:UploadDirectory 指定，
+  升级安装时会沿用旧配置中的附件目录，不会删除已有附件）；mysqldump 仅备份数据库，不会包含附件
+  文件，请定期单独备份该 uploads\ 目录。单个附件不超过 20 MB，每个任务 / 会议 / 待办最多 20 个。
 - 卸载：控制面板 / 设置 → 应用 → 研发中心北辰管理系统（或开始菜单卸载快捷方式）。
   卸载会停止并删除 Windows 服务、删除防火墙规则与程序文件，但不会删除 MySQL 数据库中的数据，
-  也不会删除 C:\ProgramData\RdCenterTaskManagement\backups\ 下的备份。
+  也不会删除 C:\ProgramData\RdCenterTaskManagement\backups\ 备份与 uploads\ 附件文件。
 - 从备份恢复：在 MySQL 服务器执行
     mysql -h <主机> -P <端口> -u root -p < "C:\ProgramData\RdCenterTaskManagement\backups\<备份文件>.sql"
   恢复后重启 Windows 服务：sc stop RdCenterTaskManagement & sc start RdCenterTaskManagement
@@ -55,6 +60,7 @@
 - 配置文件：<安装目录>\appsettings.Production.json（包含数据库连接、JWT 密钥等敏感信息，
   安装程序已限制为 SYSTEM 只读、Administrators 完全控制；修改后需重启服务）
 - 数据库备份目录：C:\ProgramData\RdCenterTaskManagement\backups\（仅 SYSTEM 与 Administrators 可访问）
+- 附件上传目录：C:\ProgramData\RdCenterTaskManagement\uploads\（仅 SYSTEM 与 Administrators 可访问；请单独纳入备份）
 
 六、常见问题
 - 未找到 mysql.exe：请安装 MySQL 8 并确保 mysql.exe 位于 PATH 或默认安装目录

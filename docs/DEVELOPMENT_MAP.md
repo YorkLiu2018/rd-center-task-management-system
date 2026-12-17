@@ -2,9 +2,11 @@
 
 > 本文件是系统“维护入口”：记录每一层在哪里、数据如何流动、哪些口径不能改错、验证命令与常见变更步骤。按模块定位代码后，修改前先读对应“不变量”与“Playbook”。
 >
-> 第二轮（本轮）增量已合并进本图：系统更名「研发中心北辰管理系统」、科室与系统配置、管理员修改/复位密码、敏捷看板个人趋势与粘性标题、任务高级/模糊查询、工时模糊查询、系统报表与 Excel/PDF 导出、联系我们、三套皮肤与中英文切换。
+> 当前版本 **v1.1.0**（仓库根目录 `VERSION` 单一来源，前端构建注入并展示在「联系我们 → 关于本系统」，后端 `/api/system/contact` 与 Windows 安装包 / GitHub Release 同步）。第六轮增量见文末 §16：登录页精简、版本信息、任务 / 会议 / 待办富文本编辑与附件上传下载删除。
 
-> 第四轮（本轮）增量：①任务管理之外的高级查询补全（工时日志 / 工时汇总 / 负荷管理 / 系统报表 / 成员管理 / 会议纪要 / 敏捷看板人员列表）；②敏捷看板新增独立「会议纪要与待办」看板（本人待办可维护至关闭，N+1 / N+2 领导可见下属待办进展与相关会议纪要）；③成员管理 / 系统配置批量操作（勾选、全选筛选结果、反选、清空后批量修改），成员新增 N+1 直接领导 / N+2 间接领导；④工作台新增「会议纪要」模块（部门 / 科室 / 项目组 / 其它类型、待办可挂给成员或团队成员、按日 / 月 / 季 / 年 / 任意时段查询、导出 Excel / Word）；⑤Windows 安装向导安装包（Inno Setup，自包含 .NET 运行时，自动建库建账号、写生产配置、注册 Windows 服务、防火墙规则）。
+> 第二轮增量已合并进本图：系统更名「研发中心北辰管理系统」、科室与系统配置、管理员修改/复位密码、敏捷看板个人趋势与粘性标题、任务高级/模糊查询、工时模糊查询、系统报表与 Excel/PDF 导出、联系我们、三套皮肤与中英文切换。
+
+> 第四轮增量：①任务管理之外的高级查询补全（工时日志 / 工时汇总 / 负荷管理 / 系统报表 / 成员管理 / 会议纪要 / 敏捷看板人员列表）；②敏捷看板新增独立「会议纪要与待办」看板（本人待办可维护至关闭，N+1 / N+2 领导可见下属待办进展与相关会议纪要）；③成员管理 / 系统配置批量操作（勾选、全选筛选结果、反选、清空后批量修改），成员新增 N+1 直接领导 / N+2 间接领导；④工作台新增「会议纪要」模块（部门 / 科室 / 项目组 / 其它类型、待办可挂给成员或团队成员、按日 / 月 / 季 / 年 / 任意时段查询、导出 Excel / Word）；⑤Windows 安装向导安装包（Inno Setup，自包含 .NET 运行时，自动建库建账号、写生产配置、注册 Windows 服务、防火墙规则）。
 
 ## 0. 先读哪里
 
@@ -15,7 +17,8 @@
 | 加工时日志规则 | §6.3、`WorkLogService.cs`、触发器迁移 | `WorkLogAndSchemaTests`、`SummaryTests` |
 | 加接口 / 改权限 | §6.4、§8.3、`ServiceSupport.cs` | `AuthAndUsersTests`、对应集成测试 |
 | 改趋势 / 报表口径或导出 | §7.5、§7.6、`PersonTrendService.cs`、`ReportService.cs`、`ReportExportService.cs` | `TrendAndReportTests` |
-| 加页面 / 改样式 / 翻译 | §9、`pages/`、`styles/new-features.css`、`i18n/en.ts` | `npm test`、`npm run typecheck`、`node e2e/smoke.mjs` |
+| 加页面 / 改样式 / 翻译 | §9、`pages/`、`styles/round4.css` / `round6.css`、`i18n/en.ts` | `npm test`、`npm run typecheck`、`node e2e/round6.mjs`（独立演示库） |
+| 改富文本 / 附件 / 版本 | §6.13、§16、`RichTextSanitizer.cs`、`AttachmentService.cs`、`lib/richText.ts`、`VERSION` | `RichTextAttachmentTests`、`richText.test.ts`、`node e2e/round6.mjs` |
 | 改部门 / 科室 / 联系信息配置 | §5.2、`ConfigService.cs`、`SystemSettingService.cs`、`SystemConfigPage.tsx` | `ConfigAndContactTests` |
 | 部署到 Windows Server / IIS | `docs/DEPLOYMENT.md` | Production 单站点冒烟 §10.4 |
 
@@ -38,7 +41,7 @@
 
 | 底线 | 落点 |
 | --- | --- |
-| 仅 MySQL 持久化；应用层无状态、无本地上传 | `AppDbContext`、`Program.cs`；无 Session / 本地文件写入；报表在内存生成 |
+| 仅 MySQL 持久化；应用层无状态（附件文件本体除外） | `AppDbContext`、`Program.cs`；无 Session；附件文件仅由 `AttachmentService` 以随机文件名写入可配置上传目录 `Attachments:UploadDirectory`，元数据存 `attachments` 表；报表在内存生成 |
 | 全数据表 `department_id` | 实体与迁移；调部门/科室时 `UserService.UpdateAsync` 事务内同步历史表 |
 | `work_logs` 工时唯一真相源 | DB 触发器维护 `tasks.actual_hours`；接口不接受 `actualHours` |
 | 看板不实时全表聚合 | `board_snapshots` + `BoardSnapshotRefreshBackgroundService` + `IBoardReadCache` |
@@ -139,7 +142,9 @@ scripts/                               reset-demo-data.sql（含 sections/system
 | `Board:BackgroundRefreshEnabled/RefreshIntervalSeconds/CompletedLookbackDays` | true / 60 / 14 | 快照刷新与已完成列回看 |
 | `Cache:Provider/ConnectionString/TtlSeconds/KeyPrefix` | None / 空 / 300 / `rdcenter:board:` | `Redis` 启用读缓存，故障降级 |
 | `Database:AutoMigrate` | true | 启动执行 EF 迁移 |
-| `Database:SeedDemoData` | false（Dev true） | 空库时写演示数据（4 部门 / 10 科室 / 15 人 / 36 任务 / 28 工时） |
+| `Database:SeedDemoData` | false（Dev true） | 空库时写演示数据（4 部门 / 10 科室 / 15 人 / 36 任务 / 28 工时）；已有任何业务数据时跳过（默认联系信息两行不计入业务数据） |
+| `Attachments:UploadDirectory` | 空（Windows 默认 `C:\ProgramData\RdCenterTaskManagement\uploads`；本地 `uploads\`） | 任务 / 会议 / 待办附件文件目录；升级与安装包沿用旧配置目录 |
+| `Attachments:MaxFileSizeBytes` / `MaxPerEntity` | 20971520（20 MB）/ 20 | 单个附件大小上限与每个对象附件数量上限 |
 | `BootstrapAdmin:*` | false | 生产空库一次性引导管理员（自动建启用科室「综合科」；`Password` 可选，未配置时默认 `Admin@123`，登录页会提示首次默认密码，改密后自动消失） |
 | `Cors:AllowedOrigins` | [] | 同源部署留空 |
 
@@ -161,6 +166,7 @@ projects 1 ── n tasks (tasks.project_id, SET NULL)
 load_groups 1 ── n load_group_members n ── 1 users
 users 1 ── n users (direct_leader_id / indirect_leader_id, SET NULL；N+1 / N+2 领导)
 meeting_minutes 1 ── n meeting_todos 1 ── n meeting_todo_logs；meeting_todos n ── 1 users(assignee)
+attachments（多态归属 entity_type=task|meeting|meeting_todo + entity_id；department_id；uploaded_by_id → users）
 system_settings（key-value）
 ```
 
@@ -362,10 +368,20 @@ Excel 工作簿 4 个工作表：`会议纪要`（日期 / 标题 / 类型 / 部
 
 - **根因约定**：升级只能执行 EF 增量迁移（新增表/列/索引/数据回填），不得删除或清空既有业务数据；`reset-demo-data.sql` 仅用于本地空库演示/自动化测试，并在脚本开头执行安全检查：存在非演示成员（演示账号及 `e2epwd` 之外）或非演示项目（演示项目代号及 `E2E-PRJ` 之外）时通过无效表名报错中止，不执行任何 TRUNCATE。
 - **迁移前自动备份（`DatabaseBackup`）**：`DatabaseInitializer.MigrateAsync` 先检查 `GetPendingMigrations()`；若存在待执行迁移且数据库已有表结构（`information_schema.tables` 数量 > 0），自动查找 `mysqldump`（配置 `Database:MysqldumpPath` / 环境变量 `MYSQLDUMP_EXE` / 默认 MySQL 安装路径 / PATH），执行 `--single-transaction --no-tablespaces --triggers --set-gtid-purged=OFF --databases <db>` 生成 `<db>-before-migration-<N>m-<yyyyMMdd-HHmmss>.sql`；目录取 `Database:BackupDirectory`，默认 Windows 为 `C:\ProgramData\RdCenterTaskManagement\backups`；保留最近 `Database:BackupRetention`（默认 20）份。备份失败默认抛出异常中止启动（`Database:AllowMigrateWithoutBackup=true` 可显式放行）；空库 / 无迁移 / 无法读取迁移历史（新库）直接继续迁移。
-- **种子守卫（`DemoDataSeeder`）**：仅当成员、部门、任务、工时、项目、负荷分组、会议纪要、系统设置计数全部为 0 时才写入演示数据；存在任意业务数据时只记录日志（含各表数量）后返回，绝不覆盖或清空。
+- **种子守卫（`DemoDataSeeder`）**：仅当成员、部门、任务、工时、项目、负荷分组、会议纪要等业务数据计数全部为 0 时才写入演示数据；迁移脚本写入的两条默认联系信息（`contact.developer_name` / `contact.email`）不计入业务数据，避免全新空库永远跳过演示数据；存在任意业务数据时只记录日志（含各表数量）后返回，绝不覆盖或清空。
 - **本地安全升级**：`upgrade-system.bat` → `scripts/upgrade-local.ps1`（前置 `scripts/backup-database.ps1`）流程：启动本地 MySQL → mysqldump 备份到仓库 `backups/`（失败中止）→ 统计升级前核心表行数 → 仅停止本地 API（按 `logs/api.pid`，不停止 MySQL）→ `scripts/build-release.ps1 -SkipNpmInstall` 构建前端与发布后端（`-SkipBuild` 可跳过）→ `start-system.bat --no-browser` 启动新版本并等待 `/api/health` → 统计升级后行数并校验所有核心表行数不得少于升级前，异常则提示恢复命令。`start-system.bat` 设置 `Database__BackupBeforeMigrate=true` 与 `Database__BackupDirectory=%ROOT%backups`。
 - **安装包升级**：`installer/install-service.ps1` 在对数据库执行任何 `CREATE/ALTER USER/GRANT` 之前，以 MySQL 管理员账号查询 `information_schema.tables`；若已有表，则调用同目录 `mysqldump.exe` 备份到 `C:\ProgramData\RdCenterTaskManagement\backups\<db>-before-upgrade-<时间>.sql`，失败则抛错中止安装；备份旧 `appsettings.Production.json` 并尽量沿用原 `Jwt.Secret`（保留已登录会话）；生成的 `appsettings.Production.json` 包含 `BackupBeforeMigrate=true`、`AllowMigrateWithoutBackup=false`、`BackupDirectory`、`BackupRetention=20`；安装 SQL 只有 `CREATE DATABASE IF NOT EXISTS` / `GRANT` / `SET GLOBAL`，无 `DROP` / `TRUNCATE`；卸载只删除服务、防火墙与程序文件，保留数据库与 ProgramData 备份。
 - **恢复**：`mysql -h <host> -P <port> -u root -p < "<backup>.sql"`（备份使用 `--databases` 自带 CREATE DATABASE / USE）。
+- **附件保护**：`mysqldump` 只备份数据库，不包含 `Attachments:UploadDirectory` 下的附件文件；升级 / 迁移服务器时需一并复制该目录（安装包升级沿用旧配置的 `Attachments.UploadDirectory`，卸载不删除该目录）。
+
+### 6.13 富文本与附件规则（第六轮）
+
+- **富文本字段**：`tasks.description`、`meeting_minutes.content/decisions`、`meeting_todos.description` 改为 MySQL `longtext`；迁移 `20261217032936_AddRichTextAndAttachments` 仅扩展列类型并新建 `attachments` 表，不清空任何既有数据。
+- **双重净化**：后端 `RichTextSanitizer` 在 `ServiceSupport.OptionalRichText` 中移除 script/style/iframe/object/embed/form/svg 等危险块与独立标签、HTML 注释、`on*` 事件属性、`javascript:`/`vbscript:`/`data:` 协议属性、内联 `style`；仅含空标签视为 `null`；长度上限：任务描述 50,000 字符 HTML、会议内容 100,000、决议 50,000、待办说明 50,000。前端 `lib/richText.ts` 以标签白名单（p/br/div/b/strong/em/i/u/s/strike/del/h1-h4/ul/ol/li/blockquote/a/code/pre/hr）净化后再渲染，`a` 仅允许 `http(s)://` / `mailto:` 并加 `target="_blank" rel="noopener noreferrer"`；历史纯文本自动转义并保留换行。
+- **编辑器**：`components/RichTextEditor.tsx` 为 contentEditable 轻量编辑器（加粗 / 斜体 / 下划线 / 删除线 / 标题 / 无序列表 / 有序列表 / 引用 / 链接 / 清除格式 / 撤销 / 重做；粘贴仅插入纯文本）；`RichTextView` 只读展示；会议纪要导出 Excel / Word 前将富文本转纯文本（`RichTextSanitizer.ToPlainText`）。
+- **附件元数据**：`attachments` 表字段：`id, entity_type, entity_id, department_id, file_name, stored_name, content_type, size_bytes, uploaded_by_id, created_at`；索引 `(entity_type, entity_id)`、`department_id`、`uploaded_by_id`；外键 `uploaded_by_id → users`、`department_id → departments`（RESTRICT）。`AttachmentService` 负责落盘（GUID + 扩展名，原名仅作下载名，禁止路径穿越）、类型白名单、大小 ≤ 20 MB、单对象 ≤ 20 个、权限校验与级联清理。
+- **附件权限**：上传 / 删除与对象维护权限一致：任务（管理员 / 本部门经理 / 负责人）、会议纪要（创建者 / 管理员）、待办（负责人 / 会议创建者 / 管理员；已关闭待办仅创建者 / 管理员）。下载：任意启用登录成员。删除任务 / 会议纪要 / 待办时同步删除数据库记录与磁盘文件。前端 `AttachmentManager`：新建对象时先收集待上传文件，创建成功后上传；编辑弹窗中立即上传 / 删除；`AttachmentLinks` 通过带 Bearer 的 `downloadFile` 下载。
+- **版本信息**：`VERSION` → Vite `define.__APP_VERSION__`（`lib/version.ts`）与后端 `Directory.Build.props`（程序集信息版本读取 `VERSION`）→ `SystemSettingService.AppVersion` → `/api/system/contact.version`；「联系我们 → 关于本系统」展示 `当前版本 v{version}`。发版检查清单：更新 `VERSION`（并同步 `frontend/package.json` 版本）→ 重新构建前端 / 发布 / 安装包（`build-installer.ps1` 自动同步 `.iss` 版本）→ 提交并打 tag `vX.Y.Z` → GitHub Release。
 
 ### 7.7 报告项目维度
 
@@ -451,6 +467,9 @@ Excel 工作簿 4 个工作表：`会议纪要`（日期 / 标题 / 类型 / 部
 | GET | `/meetings/todo-board/{userId}` | 登录 | 敏捷看板独立会议纪要与待办看板（本人待办、直接 / 间接下属待办、相关会议纪要） |
 | GET | `/meetings/export?format=xlsx 或 docx&lang=zh 或 en&...同列表筛选` | 登录 | 导出会议纪要与待办（Excel 4 表 / Word .docx 附件） |
 | POST/PUT/PATCH/DELETE | `/meetings/{id}/todos`、`/meetings/todos/{todoId}`、`/meetings/todos/{todoId}/status` | 登录（负责人 / 创建者 / 管理员） | 批量新增待办（`assigneeIds`）、编辑待办内容 / 改派、更新状态与进展、删除待办 |
+| POST | `/attachments`（multipart：`entityType`、`entityId`、`file`） | 登录（对象维护权限：任务管理员/本部门经理/负责人；会议创建者/管理员；待办负责人/创建者/管理员） | 上传附件（PDF/Office/文本/图片/压缩包等，≤ 20 MB，单对象 ≤ 20 个），返回 `AttachmentDto` |
+| GET | `/attachments/{id}/download` | 登录 | 鉴权下载附件（`Content-Disposition` 保留原文件名） |
+| DELETE | `/attachments/{id}` | 登录（同上传权限） | 删除附件（数据库 + 磁盘文件） |
 
 统一错误码：`VALIDATION_ERROR`、`INVALID_*`、`*_NOT_FOUND`、`*_EXISTS`、`*_HAS_ACTIVE_USERS`、`FORBIDDEN`、`UNAUTHORIZED` 等；前端 `i18n/index.ts` 的 `EN_ERROR_MESSAGES` 将常用错误码映射为英文。
 
@@ -499,7 +518,7 @@ Provider 顺序：`QueryClientProvider > PreferencesProvider > ToastProvider > A
 | `components/HoursBarChart.tsx` | 工时汇总柱状图；接受 `granularity` 本地化周期标签与 tooltip |
 | `components/UserPicker.tsx` | 远程模糊人员选择器（`/api/users/search?status=active`，250ms 防抖，20 条上限）；键盘 ↑↓/Enter/Esc/Tab；`createPortal` + fixed 定位避免被弹窗裁剪；输入时跳过回填同步避免首字被清空；`userDisplayLabel` 兼容无用户名对象 |
 | `pages/TasksPage.tsx` | 标题「任务管理」；工具栏关键词（防抖，可匹配项目）+ 部门 + 负责人 UserPicker + 状态 + 高级查询展开（负责人/部门模糊、科室级联、项目下拉、状态多选 chips、截止日期起止、逾期）；重置 / 清空；筛选变化页码归 1；日期范围非法时前端拦截；表格含科室与项目列（项目显示客户名称与代号 · 编号，完整标题 tooltip）；新建/编辑/详情/删除/记工时 |
-| `components/TaskFormModal.tsx` | 新建/编辑任务；负责人使用 UserPicker（成员锁定自己、经理限定本部门）；父任务下拉按负责人拉取最近 100 条未完成；日期不可早于今天（新建） |
+| `components/TaskFormModal.tsx` | 新建/编辑任务；任务描述使用 `RichTextEditor`；新建时可收集待上传附件、编辑时可上传 / 删除附件；负责人使用 UserPicker（成员锁定自己、经理限定本部门）；父任务下拉按负责人拉取最近 100 条未完成；日期不可早于今天（新建） |
 | `pages/WorkLogsPage.tsx` | 默认筛选当前用户本月；模糊搜索（任务/备注/成员/部门/科室）、成员 UserPicker、部门/科室级联、日期范围；按日期分组展示含部门 · 科室；编辑/删除仅本人或管理员 |
 | `pages/SummaryPage.tsx` | 日/周/月汇总；部门下拉 + 成员 UserPicker；图表/数据表切换；`HoursBarChart` 本地化标签；成员分布与口径说明 |
 | `pages/TeamPage.tsx` | 服务端分页 `usersApi.search`（12/页）；关键词 + 部门/科室/角色/状态筛选；表格含科室；新增/编辑 `UserFormModal`；密码操作 `PasswordResetModal`；角色说明条 |
@@ -513,10 +532,13 @@ Provider 顺序：`QueryClientProvider > PreferencesProvider > ToastProvider > A
 | `components/MeetingFormModal.tsx` | 新建 / 编辑会议纪要表单（主题、类型、日期、部门、科室、项目、地点、参会人员、内容、决议） |
 | `components/MeetingTodoCreateModal.tsx` | 添加会议待办：按关键词 / 部门 / 科室 / 项目筛选启用成员，多选 / 全选当前筛选后为每人生成待办 |
 | `components/MeetingTodoEditModal.tsx` | 维护待办：编辑标题 / 说明 / 截止日期 / 状态 / 进展说明；创建者或管理员可改派负责人；保存内容并记录进展 |
-| `components/MeetingTodoBoard.tsx` | 敏捷看板独立「会议纪要与待办」看板：本人待办卡片（可维护、进展、逾期高亮、进展记录）、直接下属（N+1）/ 间接下属（N+2）待办分组、相关会议纪要卡片 |
+| `components/MeetingTodoBoard.tsx` | 敏捷看板独立「会议纪要与待办」看板：本人待办卡片（可维护、进展、逾期高亮、进展记录、富文本说明与附件下载）、直接下属（N+1）/ 间接下属（N+2）待办分组、相关会议纪要卡片（富文本内容 / 决议与附件） |
+| `components/RichTextEditor.tsx` | 轻量富文本编辑器（contentEditable + 工具栏 + 链接输入条 + 纯文本粘贴）；受控同步 HTML，用于任务描述、会议内容 / 决议、待办说明 |
+| `components/RichTextView.tsx` | 只读富文本渲染：`richTextToHtml` 白名单净化后输出，兼容历史纯文本 |
+| `components/AttachmentManager.tsx` | `AttachmentManager`（已有对象立即上传 / 删除；新建对象待上传列表；大小 / 类型 / 数量前置校验；`ConfirmDialog` 删除确认）与 `AttachmentLinks`（鉴权下载与紧凑附件条） |
 | `components/UserFormModal.tsx` | 成员新增 / 编辑：用户名、姓名、部门、科室、角色、N+1 直接领导、N+2 间接领导（远程模糊选择）、初始 / 状态；编辑时含启用开关 |
 | `pages/GuidePage.tsx` | 使用说明：快速入门四步、角色与权限、核心工作流流程图（HTML/CSS 流程节点）、任务状态迁移图（SVG 状态机 + 允许流转清单）、9 个功能模块说明、常见问题 |
-| `pages/ContactPage.tsx` | 开发者卡片（姓名、邮箱 mailto、复制邮箱）与系统简介 |
+| `pages/ContactPage.tsx` | 开发者卡片（姓名、邮箱 mailto、复制邮箱）与系统简介；「关于本系统」标题旁展示当前版本徽标（来自 `/api/system/contact.version`，失败回退构建注入版本） |
 | `components/PreferencesControls.tsx` | `ThemeSwitcher`（3 个色块按钮，`aria-label="切换皮肤：{皮肤}"`）、`LanguageSwitcher`（EN/中文）、`PreferenceControls` |
 | `components/TaskDetailModal.tsx` / `StatusActions.tsx` | 详情、流转历史、可执行流转按钮（按状态机）、阻塞/解除阻塞、权限判定提示 |
 | `components/WorkLogFormModal.tsx` | 填报/修改工时；任务下拉（仅自己负责的未完成/最近任务）、日期不可未来、0.25 步长、快捷工时按钮 |
@@ -554,7 +576,7 @@ Provider 顺序：`QueryClientProvider > PreferencesProvider > ToastProvider > A
 - `styles/new-features.css`：第二轮新增组件样式（偏好控件、粘性看板标题 `.board-sticky-head`、UserPicker 下拉、任务高级查询面板、趋势图 SVG、密码弹窗、系统配置、系统报表、联系我们、响应式断点 1180/980/680）。SVG 图表颜色固定计划 `#b45309`、实际 `#00897b`（已校验色盲区分度，皮肤切换不改图表主色）。
 - 布局：`layout.css`（侧栏 250px / ≤1240px 228px / ≤980px 顶部横向导航；`.brand-name` 字号收窄以容纳新品牌名）；`components.css`（按钮/表单/徽标/弹窗/Toast/表格/时间线）；`pages.css`（登录海报、看板账本/看板列/卡片、任务/工时/汇总/成员页）。
 - 偏好持久化：`localStorage['rdcenter.theme']` ∈ `pine|ocean|sunset`；`localStorage['rdcenter.locale']` ∈ `zh|en`；`PreferencesProvider` 设置 `document.documentElement.dataset.theme` 与 `lang`。
-- i18n：`t('中文原文（可带 {placeholder}）', vars)`；`en.ts` 以中文原文为 key 映射英文，未命中回退中文；第四轮完成后 `en.ts` 共约 1146 个 key 全覆盖（含会议纪要、待办看板、成员领导与批量操作、各模块高级查询以及 GuidePage 动态数据数组文案），**新增任何 `t('...')` 文案必须同步补充 `en.ts`**；`src/styles/round4.css` 存放本轮增量样式并在 `main.tsx` 中晚于 `new-features.css` 引入。`localizeError(locale, code, status, fallback)` 将后端错误码映射英文；中文直接显示服务端消息。动态 key（如角色/状态/趋势粒度/演示角色）也需在 `en.ts` 中收录。
+- i18n：`t('中文原文（可带 {placeholder}）', vars)`；`en.ts` 以中文原文为 key 映射英文，未命中回退中文；第六轮完成后 `en.ts` 共 1197 个 key 且无重复键（含富文本工具栏、附件管理、版本信息文案），**新增任何 `t('...')` 文案必须同步补充 `en.ts`**；`styles/round4.css` 与 `styles/round6.css`（富文本 / 附件 / 版本 / 登录页精简）在 `main.tsx` 中晚于基础样式引入。`localizeError(locale, code, status, fallback)` 将后端错误码映射英文（新增附件相关错误码）；中文直接显示服务端消息。动态 key（如角色/状态/趋势粒度/演示角色）也需在 `en.ts` 中收录。
 
 ### 9.6 端到端脚本（`e2e/smoke.mjs`）
 
@@ -563,10 +585,11 @@ Provider 顺序：`QueryClientProvider > PreferencesProvider > ToastProvider > A
 - 测试会向演示库写入任务/工时/成员 `e2epwd`；需要干净环境时先 `scripts/reset-demo-data.sql` 并重启 API。浏览器 `console.error` / `pageerror` 任一非空则失败。
 - 截图（45 张）输出到 `docs/screenshots/`：`01-login.png` … `39-load-group.png`、`40-board-meeting-todo.png`、`41-worklogs-advanced.png`、`42-meetings.png`、`43-meeting-created.png`、`44-team-batch.png`、`45-config-batch.png`。
 - 第四轮新增 `e2e/round4.mjs`：覆盖敏捷看板独立会议纪要与待办看板（本人维护进展 / 切换领导查看下属待办）、工时日志 / 工时汇总 / 负荷管理 / 系统报表高级查询面板、会议纪要新建 / 添加待办（筛选成员）/ 维护关闭 / 导出 Excel 与 Word（真实下载校验扩展名与大小）、成员管理 N+1/N+2 领导列 / 高级查询 / 全选筛选结果 / 批量修改（清空领导）/ 批量保存、系统配置搜索 / 全选查询结果 / 批量设置排序、英文导航 `Meeting Minutes`；在干净演示数据上运行通过。
+- 第六轮新增 `e2e/round6.mjs`（默认 `BASE_URL=http://localhost:5082`）：针对独立临时演示库运行，覆盖登录页无「每天站会」文案、联系我们展示 `v1.1.0`、新建任务（富文本加粗/无序列表 + 待上传附件）→ 详情富文本渲染与真实下载校验 → 编辑任务上传 / 删除附件、新建会议（内容/决议富文本 + 待上传附件）→ 自动弹出待办弹窗（富文本 + 待上传附件 + 指派成员）→ 会议卡片与待办行富文本 / 附件下载校验 → 切换英文检查 `Attachments`；验证后临时库已删除。截图 50 张（新增 `46-login-clean.png`、`47-contact-version.png`、`48-task-rich-attachment.png`、`49-meeting-rich-attachment.png`、`50-todo-attachment.png`，并更新 `01-login.png`、`29-contact.png`）。
 
 ## 10. 测试与验证地图
 
-### 10.1 后端（`backend/tests/RdCenter.Tests`，97 通过：57 单元 + 40 集成）
+### 10.1 后端（`backend/tests/RdCenter.Tests`，102 通过：57 单元 + 45 集成）
 
 - Unit：`PasswordHasherTests`、`TaskStatusesTests`、`WorkloadCalculatorTests`（哈希、状态机、计划工时公式/边界/工作日/逾期/已完成）、`LoadLevelsTests`（9 个用例：阈值 8.99/9/10/10.01/13/13.01/60 与等级排序）。
 - Integration（真实 MySQL `rd_center_tasks_test`，`TestInfrastructure` 每次重置表并建基线部门/科室/用户；`BaselineSeed` 含 `DeptDevId/DeptQaId/SectionDevId/SectionQaId/AdminId/ManagerId/AliceId/BobId/Manager2Id/GraceId`）：
@@ -582,10 +605,11 @@ Provider 顺序：`QueryClientProvider > PreferencesProvider > ToastProvider > A
   - `TrendAndReportTests`（2）：个人趋势 day/week/month/year 与校验；系统报表全部筛选、月/年/custom、Excel 中英文（ClosedXML 读回工作表与内容）、PDF 中英文（文件头与大小）、错误码。
   - `InitialHintTests`（2）：首次登录默认密码提示（Demo@123 / Admin@123）与改密后消失；非管理员不计入提示。
   - `ProjectAndLoadTests`（4）：项目管理员配置/唯一性/公开选项/停用与任务关联/工时项目过滤；负荷分组 CRUD、批量成员与创建者/管理员权限；负荷日阈值（60/14 danger、12/11 warning、10/9 normal、8/4 under）、任务数、分页粒度、默认排序、分组 / 项目 / 科室筛选与错误码；系统报表项目筛选、按项目统计与 Excel/PDF 项目列导出。
-  - `UpgradePreservationTests`（4）：已有业务数据（成员/组织/任务/项目）时 `DemoDataSeeder` 跳过且自定义数据保留；`DatabaseBackup.ForceBackupAsync` 生成包含 `CREATE TABLE` 与 `INSERT INTO users` 的有效 SQL；模拟迁移历史缺少最后一项时 `BackupBeforePendingMigrationsAsync` 自动备份并返回 `PendingMigrations=1`；`DatabaseInitializer.MigrateAsync` 在结构已最新时保留既有任务与成员且不产生备份。
+  - `RichTextAttachmentTests`（4）：富文本服务端净化 + 超长/空标签处理；任务 / 会议 / 待办附件上传、下载、权限校验（越权 403 / 未登录 401 / 关闭待办 `TODO_CLOSED`）、DTO 携带附件、删除后 404；非法类型 / 超大小（测试环境 64KB 上限）/ 无文件校验与删除任务 / 会议时级联清理附件；`/api/system/contact` 返回版本号。
+  - `UpgradePreservationTests`（5）：已有业务数据（成员/组织/任务/项目）时 `DemoDataSeeder` 跳过且自定义数据保留；全新空库仅含默认联系信息时仍正确种子演示数据（回归修复）；`DatabaseBackup.ForceBackupAsync` 生成包含 `CREATE TABLE` 与 `INSERT INTO users` 的有效 SQL；模拟迁移历史缺少最后一项时 `BackupBeforePendingMigrationsAsync` 自动备份并返回 `PendingMigrations=1`；`DatabaseInitializer.MigrateAsync` 在结构已最新时保留既有任务与成员且不产生备份。
   - `Round4Tests`（4）：N+1/N+2 领导设置 / 不能是自己 / 按领导筛选 / search-ids 权限 / 批量修改（含 selectAll 按筛选）/ 批量停用后不能登录 / 管理员保护；部门 / 科室 / 项目配置批量启停与排序、启用成员保护与参数校验；会议纪要创建携带多负责人待办 / 筛选仅返回匹配待办 / 本人与直接间接下属待办看板 / 负责人更新状态与进展 / 越权 403 / 关闭锁定与创建者重开 / 追加团队待办 / 校验错误 / Excel 四工作表与 Word docx 读回 / 删除权限与级联；工时日志、工时汇总、负荷管理、系统报表高级查询与看板概览领导字段。
 
-### 10.2 前端单测（`frontend/src/**/*.test.*`，7 文件 39 通过）
+### 10.2 前端单测（`frontend/src/**/*.test.*`，8 文件 44 通过）
 
 - `lib/taskFlow.test.ts`（8）：状态机、文案、权限同步。
 - `lib/boardOptimistic.test.ts`（4）：乐观流转更新/回滚。
@@ -594,6 +618,7 @@ Provider 顺序：`QueryClientProvider > PreferencesProvider > ToastProvider > A
 - `i18n/i18n.test.ts`（5）：中英翻译与占位符、回退、运行时语言、错误码本地化、英文词典非空。
 - `components/HoursBarChart.test.tsx`（4）：柱状图可访问标签、tooltip、峰值标签不重叠、空态。
 - `components/TrendChart.test.tsx`（4）：双序列折线 + 柱形、可访问标签、tooltip、空态、英文周期标签。
+- `lib/richText.test.ts`（5）：XSS 净化（脚本 / 事件属性 / 危险协议 / iframe 移除，安全链接保留 rel/target）、历史纯文本转义与换行、空内容规范化、链接协议规范化、版本号格式。
 
 ### 10.3 不变量 → 测试索引（改动相关代码时先跑这些）
 
@@ -760,7 +785,7 @@ cd backend && dotnet publish src/RdCenter.Api/RdCenter.Api.csproj -c Release -o 
 
 ### 当前边界（有意为之）
 
-- 暂不做：甘特图、复杂 RBAC、微服务、多租户计费、消息通知中心、移动端专门适配；无附件上传；无刷新令牌 / 忘记密码邮件（管理员可改密 / 复位）；无实时推送（60s 轮询 + 写后刷新）；无成员硬删除。
+- 暂不做：甘特图、复杂 RBAC、微服务、多租户计费、消息通知中心、移动端专门适配；无富文本内嵌图片 / 附件在线预览（附件仅鉴权下载）；无刷新令牌 / 忘记密码邮件（管理员可改密 / 复位）；无实时推送（60s 轮询 + 写后刷新）；无成员硬删除。
 - 报表与趋势在请求期直接聚合 `tasks / work_logs`（按时间范围与用户筛选，有索引支撑）；2000 人高频使用时建议迁移到只读副本或预聚合表（见 §11.11）。
 - 部门/科室/成员姓名等业务数据为数据库中持久化内容，英文界面下不翻译（属数据而非界面文案）；界面标签、状态、角色、周期、提示均已双语。
 
@@ -810,10 +835,29 @@ cd backend && dotnet publish src/RdCenter.Api/RdCenter.Api.csproj -c Release -o 
 
 - 任何行为变化必须同时更新：服务/组件 + 对应测试（后端集成测试或前端单测）+ 本文件相关章节；影响部署/配置时更新 `DEPLOYMENT.md` 与 `README.md`。
 - 不得把看板聚合逻辑写进前端组件，不得让 GET 接口实时全表聚合 `tasks/work_logs`（除趋势/报表按范围查询外）。
-- 不得绕过 `work_logs` 直接修改 `tasks.actual_hours`；不得在应用层保存会话或上传文件到本地磁盘。
+- 不得绕过 `work_logs` 直接修改 `tasks.actual_hours`；不得在应用层保存会话；用户上传文件只能通过 `AttachmentService` 以随机文件名写入 `Attachments:UploadDirectory`，不得信任原始文件名拼接路径。
 - 一级功能模块命名保持四字对齐（当前：敏捷看板、会议纪要、任务管理、工时日志、工时汇总、负荷管理、系统报表、成员管理、系统配置、使用说明、联系我们）；新增模块也沿用四字命名。
 - 新增带 `department_id` 的业务表（会议 / 待办 / 进展均遵循）；会议纪要等全局可读数据的权限在服务层按创建者 / 负责人 / 管理员判定，前端按钮按接口返回的 `canEdit/canClose/canReassign` 显示。
 - 新增 `t('...')` 必须补 `en.ts`；新增颜色/皮肤必须走 CSS 变量；新增业务表必须带 `department_id` 并冗余 `section_id`（如需按科室统计）；全局配置/跨部门协作表（如 `projects`、`load_groups`）需说明其全局性例外。
 - 项目信息在任务、看板、工时、负荷与报表新增字段时需同步关联展示；负荷阈值（<9 / >10 / >13）集中在 `LoadLevels` 前后端保持一致（前端显示后端返回的等级，不重复计算阈值）。
-- 提交前跑：`dotnet test`、`npm run typecheck && npm test && npm run build`；涉及交互/新功能时重置演示数据跑 E2E 并更新截图。
+- 提交前跑：`dotnet test`、`npm run typecheck && npm test && npm run build`；涉及交互/新功能时在**独立临时演示库**（如 `rd_center_tasks_e2e_r6`）跑 E2E 并更新截图，切勿对含真实用户数据的开发库执行重置或写入型 E2E。
 - 不要捏造验证结果：文档中的“通过”必须对应实际执行输出。
+
+## 16. 第六轮（v1.1.0）交付与验证记录
+
+### 改动清单
+- **版本**：新增根目录 `VERSION`（`1.1.0`）；`frontend/vite.config.ts` 注入 `__APP_VERSION__`（`lib/version.ts`）；`backend/Directory.Build.props` 读取 `VERSION` 写入程序集信息版本；`SystemSettingService.AppVersion` → `ContactDto.Version`；`frontend/package.json` 与 `installer/RdCenterTaskManagement.iss` 同步 `1.1.0`。
+- **登录页**：移除 `.poster-lead` 「每天站会，按人过进展。」及对应 CSS，标题顶距归零。
+- **联系我们**：「关于本系统」标题旁增加版本徽标 `当前版本 v1.1.0`（`ContactPage`）。
+- **富文本**：`lib/richText.ts`、`RichTextEditor.tsx`、`RichTextView.tsx`；`TaskFormModal`、`TaskDetailModal`、`TaskFormModal` 附件区、`MeetingFormModal`、`MeetingTodoCreateModal`、`MeetingTodoEditModal`、`MeetingsPage`、`MeetingTodoBoard`、`TasksPage` 列表摘要（纯文本）全部接入；后端 `RichTextSanitizer` + `ServiceSupport.OptionalRichText` + `TaskService` / `MeetingService` 保存净化与长度限制；`MeetingExportService` 导出前转纯文本。
+- **附件**：新实体 `Attachment`（`attachments` 表，含 `department_id`）、`AttachmentOptions`、`AttachmentService`、`AttachmentsController`、迁移 `20261217032936_AddRichTextAndAttachments`（`longtext` 列 + 新表）、`appsettings.json` `Attachments` 段；`TaskDto` / `MeetingMinuteDto` / `MeetingTodoDto` / `MeetingMinuteBriefDto` 携带 `attachments`；`TaskService` / `MeetingService` 删除对象时级联清理附件；前端 `types.ts` / `endpoints.ts` / `client.ts`（支持 FormData）/ `lib/attachment.ts` / `AttachmentManager.tsx`。
+- **脚本与安装包**：`start-system.bat` 设置 `Attachments__UploadDirectory=%ROOT%uploads` 并提示附件目录；`.gitignore` 增加 `uploads/`；`installer/install-service.ps1` 写入 `Attachments` 配置（默认 `C:\ProgramData\RdCenterTaskManagement\uploads`，升级沿用旧 `Attachments.UploadDirectory`）；`scripts/build-installer.ps1` 构建前从 `VERSION` 同步 `.iss` 版本；`scripts/reset-demo-data.sql` 清空列表增加 `attachments`（仍带非演示数据守卫，未对开发库执行）；`installer/README-INSTALL.txt` / `README.md` / `docs/DEPLOYMENT.md` / 本文件同步更新。
+- **测试**：后端新增 `RichTextAttachmentTests`（4）与 `UpgradePreservationTests.DemoDataSeeder_SeedsFreshDatabase_WhenOnlyDefaultContactSettingsExist`（1，修复全新库因迁移默认联系信息导致跳过演示种子的问题）；前端新增 `lib/richText.test.ts`（5）；新增 `e2e/round6.mjs`。
+
+### 验证记录（精确）
+- 后端：`dotnet test backend/RdCenter.sln` → **102 通过 / 0 失败**（57 单元 + 45 集成，真实 MySQL 测试库；迁移 `AddRichTextAndAttachments` 已应用）。
+- 前端：`npx tsc --noEmit` 通过；`npm test` → **44 通过 / 0 失败**（8 文件）；`npm run build` 通过（JS 约 804 KB / CSS 约 127 KB）；缺少/重复 i18n key 检查为 0（词典 1197 条）。
+- 端到端：独立临时演示库 `rd_center_tasks_e2e_r6` + API :5082（全新演示数据）运行 `BASE_URL=http://localhost:5082 node e2e/round6.mjs` → 通过且无浏览器 console/pageerror；验证后已停止临时 API 并删除临时库与临时上传目录，未触碰开发库数据。本轮未对含真实数据的开发库运行 `smoke.mjs` / `round4.mjs`。
+- 开发库增量迁移验证：`start-system.bat --no-browser` 检测到 1 个待执行迁移，先自动备份到 `backups/rd_center_tasks-before-migration-1m-20261217-114811.sql`（95170 字节），再应用 `20261217032936_AddRichTextAndAttachments`；升级后核对：成员 17、部门 5、任务 41、工时 31、项目 8、会议纪要 4、会议待办 10、科室 10、附件 0，全部与升级前一致；演示种子被守卫跳过（成员 17 / 部门 5 / 任务 41 / 工时 31 / 项目 8 / 负荷分组 2 / 会议纪要 4）。当前本地 API http://localhost:5080 运行 v1.1.0。
+- 发布与安装包：`dist/publish`、`dist/rd-center-task-management.zip`（9.16 MB）、`dist/installer-app` 重建；`ISCC.exe installer/RdCenterTaskManagement.iss` 编译成功生成 `dist/RdCenterTaskManagement-Setup-1.1.0.exe`（约 46 MB）；自包含载荷 `dist/installer-app/RdCenter.Api.exe` 以 Production 模式在 :5083 冒烟：`/api/health` 200、`/api/system/contact` 返回 `"version":"1.1.0"`、首页 `<title>研发中心北辰管理系统</title>` 正常；`install-service.ps1` / `build-installer.ps1` / `build-release.ps1` / `upgrade-local.ps1` / `backup-database.ps1` 通过 PowerShell 语法解析；受自动环境安全策略限制，**未在本机运行安装向导**（提权 / 服务 / 防火墙），需管理员手动验证安装与卸载。
+- 已知未在本轮复测项：`e2e/smoke.mjs`、`e2e/round4.mjs`（需全新演示库；本轮为避免影响开发库真实数据未执行）；IIS / Redis 真实服务部署未在本机执行（沿用既有 Production 单站点与内存缓存验证）。

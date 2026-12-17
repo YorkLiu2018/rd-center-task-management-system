@@ -27,10 +27,12 @@ import type {
   MeetingType,
   UserOption,
 } from '../api/types';
+import { AttachmentLinks } from '../components/AttachmentManager';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { MeetingFormModal } from '../components/MeetingFormModal';
 import { MeetingTodoCreateModal } from '../components/MeetingTodoCreateModal';
 import { MeetingTodoEditModal } from '../components/MeetingTodoEditModal';
+import { RichTextView } from '../components/RichTextView';
 import { useToast } from '../components/Toast';
 import { Avatar, Button, EmptyState, ErrorPane, LoadingPane, PageHeader, Pagination } from '../components/ui';
 import { UserPicker } from '../components/UserPicker';
@@ -254,7 +256,10 @@ export function MeetingsPage() {
             <strong>{todo.title}</strong>
             {todo.overdue && <span className="todo-overdue-tag">{t('已逾期')}</span>}
           </div>
-          {todo.description && <p className="meeting-todo-row-desc">{todo.description}</p>}
+          {todo.description && <RichTextView html={todo.description} className="meeting-todo-row-desc" />}
+          {todo.attachments && todo.attachments.length > 0 && (
+            <AttachmentLinks attachments={todo.attachments} compact className="meeting-todo-attachments" />
+          )}
           {todo.progressNote && (
             <p className="meeting-todo-row-progress">
               <strong>{t('最新进展')}：</strong>
@@ -394,15 +399,21 @@ export function MeetingsPage() {
             {meeting.content && (
               <div>
                 <span className="meeting-card-section-label">{t('会议内容')}</span>
-                <p>{meeting.content}</p>
+                <RichTextView html={meeting.content} />
               </div>
             )}
             {meeting.decisions && (
               <div>
                 <span className="meeting-card-section-label">{t('决议与结论')}</span>
-                <p>{meeting.decisions}</p>
+                <RichTextView html={meeting.decisions} />
               </div>
             )}
+          </div>
+        )}
+        {meeting.attachments && meeting.attachments.length > 0 && (
+          <div className="meeting-card-attachments">
+            <span className="meeting-card-section-label">{t('附件')}</span>
+            <AttachmentLinks attachments={meeting.attachments} compact />
           </div>
         )}
         <div className="meeting-card-todos">

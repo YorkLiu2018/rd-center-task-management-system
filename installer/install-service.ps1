@@ -89,6 +89,21 @@ function Get-BackupDirectory {
     return $dir
 }
 
+function Get-UploadDirectory {
+    param([string]$ExistingPath = '')
+    $dir = $ExistingPath
+    if ([string]::IsNullOrWhiteSpace($dir)) {
+        $base = $env:ProgramData
+        if ([string]::IsNullOrWhiteSpace($base)) { $base = 'C:\ProgramData' }
+        $dir = Join-Path $base 'RdCenterTaskManagement\uploads'
+    }
+    if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+    try {
+        & icacls.exe $dir '/inheritance:r' '/grant:r' '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null
+    } catch { }
+    return $dir
+}
+
 function Backup-ExistingDatabase {
     param(
         [string]$MysqlExe,
@@ -236,6 +251,7 @@ FLUSH PRIVILEGES;
     #    Write appsettings.Production.json (backup config first if it exists).
     $prodPath = Join-Path $appDir 'appsettings.Production.json'
     $jwtSecret = ''
+    $existingUploadDir = ''
     if (Test-Path -LiteralPath $prodPath) {
         try {
             $cfgBackupDir = Get-BackupDirectory
@@ -244,6 +260,10 @@ FLUSH PRIVILEGES;
             if ($oldConfig.Jwt -and $oldConfig.Jwt.Secret -and ([string]$oldConfig.Jwt.Secret).Length -ge 32) {
                 $jwtSecret = [string]$oldConfig.Jwt.Secret
                 Write-Log "Existing production configuration found; preserving JWT secret so signed-in sessions remain valid."
+            }
+            if ($oldConfig.Attachments -and $oldConfig.Attachments.UploadDirectory -and -not [string]::IsNullOrWhiteSpace([string]$oldConfig.Attachments.UploadDirectory)) {
+                $existingUploadDir = [string]$oldConfig.Attachments.UploadDirectory
+                Write-Log "Existing attachment upload directory found; preserving it so uploaded files remain available."
             }
         } catch {
             Write-Log ("WARN: could not read existing production configuration: " + $_.Exception.Message)
@@ -258,6 +278,7 @@ FLUSH PRIVILEGES;
     }
 
     $backupDir = Get-BackupDirectory
+    $uploadDir = Get-UploadDirectory -ExistingPath $existingUploadDir
     $connString = "Server=$dbHost;Port=$dbPort;Database=$dbName;User=$dbUser;Password=$dbPassword;MaximumPoolSize=20;ConnectionTimeout=5;DefaultCommandTimeout=30;"
     $production = [ordered]@{
         Urls = "http://0.0.0.0:$port"
@@ -275,6 +296,11 @@ FLUSH PRIVILEGES;
             CompletedLookbackDays = 14
         }
         Cache = [ordered]@{ Provider = 'None'; ConnectionString = ''; TtlSeconds = 300; KeyPrefix = 'rdcenter:board:' }
+        Attachments = [ordered]@{
+            UploadDirectory = $uploadDir
+            MaxFileSizeBytes = 20971520
+            MaxPerEntity = 20
+        }
         Database = [ordered]@{
             AutoMigrate = $true
             SeedDemoData = $false

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { AlertTriangle, CalendarDays, Clock3, Edit3, GitBranch, History } from 'lucide-react';
+import { AlertTriangle, CalendarDays, Clock3, Edit3, GitBranch, History, Paperclip } from 'lucide-react';
 import { getErrorMessage } from '../api/client';
 import { tasksApi } from '../api/endpoints';
 import type { TaskItem } from '../api/types';
@@ -8,7 +8,9 @@ import { useI18n } from '../preferences/PreferencesContext';
 import { dueLabel, formatBlockedDuration, formatDateTime, formatHours } from '../lib/date';
 import { formatProjectLabel } from '../lib/project';
 import { canManageTask, statusLabel } from '../lib/taskFlow';
+import { AttachmentLinks } from './AttachmentManager';
 import { Modal } from './Modal';
+import { RichTextView } from './RichTextView';
 import { StatusActions } from './StatusActions';
 import { Avatar, Button, ErrorPane, LoadingPane, StatusBadge } from './ui';
 
@@ -154,7 +156,18 @@ export function TaskDetailModal({ open, taskId, onClose, onEdit, onLogTime }: Ta
           {task.description && (
             <section className="detail-section">
               <h3 className="detail-section-title">{t('任务描述')}</h3>
-              <p className="detail-desc">{task.description}</p>
+              <RichTextView html={task.description} className="detail-desc" />
+            </section>
+          )}
+
+          {task.attachments && task.attachments.length > 0 && (
+            <section className="detail-section">
+              <h3 className="detail-section-title">
+                <Paperclip size={15} aria-hidden="true" />
+                {t('附件')}
+                <span className="section-count">{task.attachments.length}</span>
+              </h3>
+              <AttachmentLinks attachments={task.attachments} />
             </section>
           )}
 

@@ -34,3 +34,14 @@ public sealed class AppTimeOptions
     /// <summary>业务日期所在时区，默认 Asia/Shanghai（也可填 Windows 时区 ID：China Standard Time）。</summary>
     public string TimeZone { get; set; } = "Asia/Shanghai";
 }
+
+public sealed class AttachmentOptions
+{
+    public const string SectionName = "Attachments";
+    /// <summary>附件存储目录；留空时 Windows 使用 ProgramData\RdCenterTaskManagement\uploads，其它系统使用程序目录/uploads。</summary>
+    public string UploadDirectory { get; set; } = string.Empty;
+    /// <summary>单个附件大小上限（字节），默认 20 MB。</summary>
+    public long MaxFileSizeBytes { get; set; } = 20 * 1024 * 1024;
+    /// <summary>单个任务 / 会议 / 待办允许的附件数量上限。</summary>
+    public int MaxPerEntity { get; set; } = 20;
+}

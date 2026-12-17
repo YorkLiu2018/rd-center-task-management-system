@@ -38,7 +38,8 @@ public sealed record TaskDto(
     bool Overdue,
     DateTime CreatedAt,
     DateTime UpdatedAt,
-    IReadOnlyList<TaskHistoryDto>? StatusHistory = null);
+    IReadOnlyList<TaskHistoryDto>? StatusHistory = null,
+    IReadOnlyList<AttachmentDto>? Attachments = null);
 
 public sealed record CreateTaskRequest(
     string? Title,

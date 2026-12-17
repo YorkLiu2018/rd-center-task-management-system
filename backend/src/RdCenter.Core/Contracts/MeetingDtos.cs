@@ -41,7 +41,8 @@ public sealed record MeetingTodoDto(
     bool CanEdit,
     bool CanClose,
     bool CanReassign,
-    IReadOnlyList<MeetingTodoLogDto>? Logs = null);
+    IReadOnlyList<MeetingTodoLogDto>? Logs = null,
+    IReadOnlyList<AttachmentDto>? Attachments = null);
 
 public sealed record MeetingMinuteDto(
     long Id,
@@ -65,7 +66,8 @@ public sealed record MeetingMinuteDto(
     DateTime CreatedAt,
     DateTime UpdatedAt,
     bool CanEdit,
-    IReadOnlyList<MeetingTodoDto> Todos);
+    IReadOnlyList<MeetingTodoDto> Todos,
+    IReadOnlyList<AttachmentDto>? Attachments = null);
 
 public sealed record MeetingTodoBriefDto(
     long Id,
@@ -90,7 +92,8 @@ public sealed record MeetingMinuteBriefDto(
     string? ProjectCode,
     string? ProjectNumber,
     string CreatedByName,
-    IReadOnlyList<MeetingTodoBriefDto> Todos);
+    IReadOnlyList<MeetingTodoBriefDto> Todos,
+    IReadOnlyList<AttachmentDto>? Attachments = null);
 
 public sealed record MeetingTodoBoardResponse(
     long UserId,

@@ -24,6 +24,7 @@ EXECUTE guard_stmt;
 DEALLOCATE PREPARE guard_stmt;
 
 SET FOREIGN_KEY_CHECKS = 0;
+TRUNCATE TABLE attachments;
 TRUNCATE TABLE meeting_todo_logs;
 TRUNCATE TABLE meeting_todos;
 TRUNCATE TABLE meeting_minutes;

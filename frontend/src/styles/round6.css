@@ -1,0 +1,574 @@
+/* ============================================================
+   第六轮：富文本编辑、附件管理、版本信息与登录页精简
+   ============================================================ */
+
+/* ---------- 联系我们：版本信息 ---------- */
+.contact-about-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.contact-about-head .panel-title {
+  margin: 0;
+}
+
+.contact-version {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.contact-version strong {
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+/* ---------- 富文本展示 ---------- */
+.rich-text-content {
+  font-size: 13.5px;
+  line-height: 1.7;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+  white-space: normal;
+  word-break: break-word;
+}
+
+.rich-text-content > :first-child {
+  margin-top: 0;
+}
+
+.rich-text-content > :last-child {
+  margin-bottom: 0;
+}
+
+.rich-text-content p {
+  margin: 0.45em 0;
+}
+
+.rich-text-content h1,
+.rich-text-content h2,
+.rich-text-content h3,
+.rich-text-content h4 {
+  margin: 0.7em 0 0.35em;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--ink-900);
+}
+
+.rich-text-content h3 {
+  font-size: 1.12em;
+}
+
+.rich-text-content h4 {
+  font-size: 1.04em;
+}
+
+.rich-text-content ul,
+.rich-text-content ol {
+  margin: 0.45em 0;
+  padding-left: 1.55em;
+}
+
+.rich-text-content ul,
+.rich-editor-content ul {
+  list-style: disc;
+}
+
+.rich-text-content ol,
+.rich-editor-content ol {
+  list-style: decimal;
+}
+
+.rich-text-content li::marker,
+.rich-editor-content li::marker {
+  color: var(--text-3);
+}
+
+.rich-text-content strong,
+.rich-text-content b,
+.rich-editor-content strong,
+.rich-editor-content b {
+  font-weight: 700;
+  color: inherit;
+}
+
+.rich-text-content em,
+.rich-text-content i,
+.rich-editor-content em,
+.rich-editor-content i {
+  font-style: italic;
+}
+
+.rich-text-content u,
+.rich-editor-content u {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.rich-text-content s,
+.rich-text-content strike,
+.rich-text-content del,
+.rich-editor-content s,
+.rich-editor-content strike,
+.rich-editor-content del {
+  text-decoration: line-through;
+}
+
+.rich-text-content li {
+  margin: 0.2em 0;
+}
+
+.rich-text-content blockquote {
+  margin: 0.55em 0;
+  padding: 5px 11px;
+  border-left: 3px solid var(--accent-line);
+  border-radius: 0 7px 7px 0;
+  background: var(--surface-2);
+  color: var(--text-2);
+}
+
+.rich-text-content a {
+  color: var(--accent);
+  font-weight: 550;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.rich-text-content hr {
+  margin: 0.8em 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+.rich-text-content code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  font-size: 0.92em;
+}
+
+.rich-text-content pre {
+  margin: 0.55em 0;
+  padding: 8px 11px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  overflow-x: auto;
+}
+
+.detail-desc.rich-text-content {
+  white-space: normal;
+}
+
+.meeting-card-body .rich-text-content {
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--text);
+}
+
+.meeting-card-body .rich-text-content p {
+  margin: 0.35em 0;
+}
+
+.meeting-todo-row-desc.rich-text-content,
+.meeting-todo-desc.rich-text-content,
+.meeting-board-minute-text.rich-text-content {
+  white-space: normal;
+}
+
+.meeting-todo-row-desc.rich-text-content {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+.meeting-todo-desc.rich-text-content {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.meeting-board-minute-text.rich-text-content {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--text-2);
+}
+
+/* ---------- 富文本编辑器 ---------- */
+.rich-editor {
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  overflow: hidden;
+  transition: border-color 0.15s var(--ease), box-shadow 0.15s var(--ease);
+}
+
+.rich-editor:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+.rich-editor.is-disabled {
+  opacity: 0.72;
+}
+
+.rich-editor-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 5px 7px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-2);
+}
+
+.rich-editor-tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+  transition: background 0.12s var(--ease), color 0.12s var(--ease), border-color 0.12s var(--ease);
+}
+
+.rich-editor-tool:hover:not(:disabled) {
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--ink-900);
+}
+
+.rich-editor-tool.is-active {
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+  color: var(--accent-strong);
+}
+
+.rich-editor-tool:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.rich-editor-tool:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.rich-editor-sep {
+  width: 1px;
+  height: 16px;
+  margin: 0 4px;
+  background: var(--line);
+}
+
+.rich-editor-linkbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-2);
+}
+
+.rich-editor-link-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 30px;
+  padding: 0 8px;
+  font-size: 12.5px;
+}
+
+.rich-editor-content {
+  position: relative;
+  padding: 10px 12px;
+  max-height: 340px;
+  overflow-y: auto;
+  outline: none;
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: var(--text);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.rich-editor-content p {
+  margin: 0.4em 0;
+}
+
+.rich-editor-content > :first-child {
+  margin-top: 0;
+}
+
+.rich-editor-content > :last-child {
+  margin-bottom: 0;
+}
+
+.rich-editor-content h3 {
+  margin: 0.55em 0 0.3em;
+  font-size: 1.12em;
+  font-weight: 700;
+  color: var(--ink-900);
+}
+
+.rich-editor-content ul,
+.rich-editor-content ol {
+  margin: 0.4em 0;
+  padding-left: 1.55em;
+}
+
+.rich-editor-content blockquote {
+  margin: 0.5em 0;
+  padding: 4px 10px;
+  border-left: 3px solid var(--accent-line);
+  background: var(--surface-2);
+  color: var(--text-2);
+}
+
+.rich-editor-content a {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.rich-editor-content.is-empty::before {
+  content: attr(data-placeholder);
+  position: absolute;
+  top: 10px;
+  left: 12px;
+  right: 12px;
+  color: var(--text-3);
+  pointer-events: none;
+  font-size: 13px;
+}
+
+/* ---------- 附件 ---------- */
+.attachment-manager {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px 12px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+.attachment-manager-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.attachment-manager-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-right: auto;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--text-2);
+}
+
+.attachment-file-input {
+  display: none;
+}
+
+.attachment-empty {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.attachment-hint {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text-3);
+}
+
+.attachment-links {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.attachment-link-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 100%;
+  padding: 2px 4px 2px 2px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.attachment-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: 340px;
+  padding: 3px 5px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--accent-strong);
+  font-size: 12.5px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.attachment-link:hover {
+  background: var(--accent-soft);
+}
+
+.attachment-link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.attachment-link svg {
+  flex: 0 0 auto;
+}
+
+.attachment-link-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.attachment-link-size {
+  flex: 0 0 auto;
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+.attachment-link-meta {
+  flex: 0 0 auto;
+  padding-right: 3px;
+  font-size: 11px;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+.attachment-links.is-compact .attachment-link-meta,
+.attachment-links.is-compact .attachment-link-size {
+  display: none;
+}
+
+.attachment-links.is-compact .attachment-link {
+  max-width: 240px;
+}
+
+.attachment-link-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-3);
+  cursor: pointer;
+}
+
+.attachment-link-remove:hover {
+  background: var(--danger-soft);
+  color: var(--danger-strong);
+}
+
+.attachment-pending-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.attachment-pending-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+.attachment-pending-name {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.attachment-pending-size {
+  flex: 0 0 auto;
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+.meeting-card-attachments {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--line);
+}
+
+.meeting-todo-attachments {
+  margin-top: 2px;
+}
+
+.meeting-board-minute-attachments {
+  margin-top: 5px;
+}
+
+.detail-section .attachment-links {
+  gap: 6px;
+}
+
+@media (max-width: 640px) {
+  .rich-editor-content {
+    max-height: 260px;
+  }
+
+  .attachment-link {
+    max-width: 220px;
+  }
+
+  .contact-about-head {
+    align-items: flex-start;
+  }
+}

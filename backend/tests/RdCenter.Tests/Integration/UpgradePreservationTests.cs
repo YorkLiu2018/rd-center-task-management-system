@@ -55,6 +55,53 @@ public class UpgradePreservationTests : IntegrationTestBase
     }
 
     [Fact]
+    public async Task DemoDataSeeder_SeedsFreshDatabase_WhenOnlyDefaultContactSettingsExist()
+    {
+        await WithDbAsync(async db =>
+        {
+            await db.Database.OpenConnectionAsync();
+            try
+            {
+                await db.Database.ExecuteSqlRawAsync("SET FOREIGN_KEY_CHECKS = 0");
+                foreach (var table in new[]
+                         {
+                             "attachments", "meeting_todo_logs", "meeting_todos", "meeting_minutes",
+                             "task_status_history", "work_logs", "board_snapshots", "tasks",
+                             "load_group_members", "load_groups", "projects", "users",
+                             "sections", "departments", "system_settings",
+                         })
+                {
+                    await db.Database.ExecuteSqlRawAsync("TRUNCATE TABLE `" + table + "`");
+                }
+                await db.Database.ExecuteSqlRawAsync("SET FOREIGN_KEY_CHECKS = 1");
+            }
+            finally
+            {
+                await db.Database.CloseConnectionAsync();
+            }
+        });
+
+        // 模拟全新数据库：迁移脚本已写入两条默认联系信息
+        await WithDbAsync(async db =>
+        {
+            var now = DateTime.UtcNow;
+            db.SystemSettings.AddRange(
+                new SystemSetting { SettingKey = "contact.developer_name", Value = "刘昌元", UpdatedAt = now },
+                new SystemSetting { SettingKey = "contact.email", Value = "liuchangyuan@btl-auto.com", UpdatedAt = now });
+            await db.SaveChangesAsync();
+        });
+
+        using var scope = Factory.Services.CreateScope();
+        await DemoDataSeeder.SeedAsync(scope.ServiceProvider, NullLogger.Instance);
+
+        Assert.Equal(15, await WithDbAsync(db => db.Users.CountAsync()));
+        Assert.Equal(4, await WithDbAsync(db => db.Departments.CountAsync()));
+        Assert.True(await WithDbAsync(db => db.Tasks.CountAsync()) > 0);
+        Assert.True(await WithDbAsync(db => db.MeetingMinutes.CountAsync()) > 0);
+        Assert.Equal(2, await WithDbAsync(db => db.SystemSettings.CountAsync()));
+    }
+
+    [Fact]
     public async Task DatabaseBackup_ForceBackup_CreatesRestorableSqlDump()
     {
         var baseConfig = new ConfigurationBuilder().Build();

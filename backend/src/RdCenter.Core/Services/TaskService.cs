@@ -15,13 +15,15 @@ public sealed class TaskService
     private readonly IClock _clock;
     private readonly BoardService _board;
     private readonly ProjectService _projects;
+    private readonly AttachmentService _attachments;
 
-    public TaskService(AppDbContext db, IClock clock, BoardService board, ProjectService projects)
+    public TaskService(AppDbContext db, IClock clock, BoardService board, ProjectService projects, AttachmentService attachments)
     {
         _db = db;
         _clock = clock;
         _board = board;
         _projects = projects;
+        _attachments = attachments;
     }
 
     public async Task<PagedResult<TaskDto>> ListAsync(TaskQueryParams q, CancellationToken ct)
@@ -117,7 +119,9 @@ public sealed class TaskService
             .ToListAsync(ct);
 
         var now = _clock.UtcNow;
-        var items = rows.Select(t => Map(t, now, null)).ToList();
+        var attachmentsMap = await _attachments.LoadForEntitiesAsync(
+            AttachmentEntityTypes.Task, rows.Select(t => t.Id).ToList(), ct);
+        var items = rows.Select(t => Map(t, now, null, AttachmentsFor(attachmentsMap, t.Id))).ToList();
         return new PagedResult<TaskDto>(items, page, pageSize, total);
     }
 
@@ -143,14 +147,16 @@ public sealed class TaskService
             h.Id, h.FromStatus, h.ToStatus, h.ChangedAt.AsUtc(), h.ChangedById,
             h.ChangedBy?.Name ?? "未知用户", h.Note)).ToList();
 
-        return Map(task, _clock.UtcNow, history);
+        var attachmentsMap = await _attachments.LoadForEntitiesAsync(
+            AttachmentEntityTypes.Task, new[] { id }, ct);
+        return Map(task, _clock.UtcNow, history, AttachmentsFor(attachmentsMap, id));
     }
 
     public async Task<TaskDto> CreateAsync(CreateTaskRequest req, Actor actor, CancellationToken ct)
     {
         var user = await _db.RequireActiveUserAsync(actor, ct);
         var title = ServiceSupport.RequireText(req.Title, "任务标题", 200);
-        var description = ServiceSupport.OptionalText(req.Description, "任务描述", 2000);
+        var description = ServiceSupport.OptionalRichText(req.Description, "任务描述", 50000);
         var estimated = ServiceSupport.RequireHours(req.EstimatedHours, MinEstimatedHours, MaxEstimatedHours, "计划工时");
         ValidateDueDate(req.DueDate, allowPast: false);
 
@@ -205,7 +211,7 @@ public sealed class TaskService
         EnsureCanManage(task, user);
 
         var title = ServiceSupport.RequireText(req.Title, "任务标题", 200);
-        var description = ServiceSupport.OptionalText(req.Description, "任务描述", 2000);
+        var description = ServiceSupport.OptionalRichText(req.Description, "任务描述", 50000);
         var estimated = ServiceSupport.RequireHours(req.EstimatedHours, MinEstimatedHours, MaxEstimatedHours, "计划工时");
         ValidateDueDate(req.DueDate, allowPast: true);
 
@@ -310,6 +316,7 @@ public sealed class TaskService
         }
 
         var assigneeId = task.AssigneeId;
+        await _attachments.DeleteForEntitiesAsync(AttachmentEntityTypes.Task, new[] { id }, ct);
         _db.Tasks.Remove(task);
         await _db.SaveChangesAsync(ct);
         await _board.RefreshUsersAsync(new[] { assigneeId }, _clock.Today, ct);
@@ -386,7 +393,12 @@ public sealed class TaskService
         return parent;
     }
 
-    private TaskDto Map(TaskItem t, DateTime nowUtc, IReadOnlyList<TaskHistoryDto>? history)
+    private static IReadOnlyList<AttachmentDto> AttachmentsFor(
+        Dictionary<long, List<AttachmentDto>> map, long entityId) =>
+        map.TryGetValue(entityId, out var list) ? list : Array.Empty<AttachmentDto>();
+
+    private TaskDto Map(TaskItem t, DateTime nowUtc, IReadOnlyList<TaskHistoryDto>? history,
+        IReadOnlyList<AttachmentDto>? attachments = null)
     {
         var today = _clock.Today;
         decimal? blockedDuration = null;
@@ -429,6 +441,7 @@ public sealed class TaskService
             t.Status != TaskStatuses.Done && t.DueDate < today,
             t.CreatedAt.AsUtc(),
             t.UpdatedAt.AsUtc(),
-            history);
+            history,
+            attachments ?? Array.Empty<AttachmentDto>());
     }
 }

@@ -7,8 +7,12 @@ import type { MeetingMinute, MeetingType } from '../api/types';
 import { todayStr } from '../lib/date';
 import { MEETING_TYPES, meetingTypeLabel } from '../lib/meeting';
 import { formatProjectLabel } from '../lib/project';
+import { normalizeRichText } from '../lib/richText';
+import { uploadPendingAttachments, type UploadFailure } from '../lib/attachment';
 import { useI18n } from '../preferences/PreferencesContext';
+import { AttachmentManager } from './AttachmentManager';
 import { Modal } from './Modal';
+import { RichTextEditor } from './RichTextEditor';
 import { useToast } from './Toast';
 import { Button, Field } from './ui';
 
@@ -18,6 +22,9 @@ interface MeetingFormModalProps {
   onClose: () => void;
   onSaved?: (meeting: MeetingMinute) => void;
 }
+
+const MAX_CONTENT_HTML_LENGTH = 100000;
+const MAX_DECISIONS_HTML_LENGTH = 50000;
 
 export function MeetingFormModal({ open, target, onClose, onSaved }: MeetingFormModalProps) {
   const { t } = useI18n();
@@ -34,6 +41,7 @@ export function MeetingFormModal({ open, target, onClose, onSaved }: MeetingForm
   const [attendees, setAttendees] = useState('');
   const [content, setContent] = useState('');
   const [decisions, setDecisions] = useState('');
+  const [pendingFiles, setPendingFiles] = useState<File[]>([]);
   const [titleError, setTitleError] = useState('');
   const [formError, setFormError] = useState('');
 
@@ -71,6 +79,7 @@ export function MeetingFormModal({ open, target, onClose, onSaved }: MeetingForm
     setAttendees(target?.attendees ?? '');
     setContent(target?.content ?? '');
     setDecisions(target?.decisions ?? '');
+    setPendingFiles([]);
     setTitleError('');
     setFormError('');
   }, [open, target, departments]);
@@ -81,7 +90,7 @@ export function MeetingFormModal({ open, target, onClose, onSaved }: MeetingForm
   }, [open, sectionsQuery.isLoading, sectionsQuery.data, sections]);
 
   const mutation = useMutation({
-    mutationFn: () => {
+    mutationFn: async () => {
       const payload = {
         title: title.trim(),
         meetingType,
@@ -91,13 +100,36 @@ export function MeetingFormModal({ open, target, onClose, onSaved }: MeetingForm
         meetingDate,
         location: location.trim() || null,
         attendees: attendees.trim() || null,
-        content: content.trim() || null,
-        decisions: decisions.trim() || null,
+        content: normalizeRichText(content),
+        decisions: normalizeRichText(decisions),
       };
-      return isEdit && target ? meetingsApi.update(target.id, payload) : meetingsApi.create(payload);
+      const saved = isEdit && target ? await meetingsApi.update(target.id, payload) : await meetingsApi.create(payload);
+      let uploaded = 0;
+      let failed: UploadFailure[] = [];
+      if (!isEdit && pendingFiles.length > 0) {
+        const result = await uploadPendingAttachments('meeting', saved.id, pendingFiles);
+        uploaded = result.uploaded;
+        failed = result.failed;
+      }
+      return { saved, uploaded, failed };
     },
-    onSuccess: (saved) => {
-      toast.success(isEdit ? t('会议纪要已更新') : t('会议纪要已创建'));
+    onSuccess: ({ saved, uploaded, failed }) => {
+      toast.success(
+        isEdit
+          ? t('会议纪要已更新')
+          : uploaded > 0
+            ? t('会议纪要已创建并上传 {count} 个附件', { count: uploaded })
+            : t('会议纪要已创建'),
+      );
+      if (failed.length > 0) {
+        toast.error(
+          t('有 {count} 个附件上传失败：{names}', {
+            count: failed.length,
+            names: failed.map((item) => `${item.fileName}（${item.reason}）`).join('、'),
+          }),
+        );
+      }
+      setPendingFiles([]);
       queryClient.invalidateQueries({ queryKey: ['meetings'] });
       onSaved?.(saved);
       onClose();
@@ -120,6 +152,16 @@ export function MeetingFormModal({ open, target, onClose, onSaved }: MeetingForm
       setFormError(t('请选择会议日期。'));
       return;
     }
+    const cleanContent = normalizeRichText(content);
+    if (cleanContent && cleanContent.length > MAX_CONTENT_HTML_LENGTH) {
+      setFormError(t('会议内容不能超过 100000 个字符。'));
+      return;
+    }
+    const cleanDecisions = normalizeRichText(decisions);
+    if (cleanDecisions && cleanDecisions.length > MAX_DECISIONS_HTML_LENGTH) {
+      setFormError(t('决议与结论不能超过 50000 个字符。'));
+      return;
+    }
     setTitleError('');
     mutation.mutate();
   };
@@ -132,7 +174,7 @@ export function MeetingFormModal({ open, target, onClose, onSaved }: MeetingForm
         if (!mutation.isPending) onClose();
       }}
       title={isEdit ? t('编辑会议纪要') : t('新建会议纪要')}
-      description={t('记录部门 / 科室 / 项目组 / 其它会议的内容与决议；创建后可在会议卡片中添加待办并指派给成员或团队成员。')}
+      description={t('记录部门 / 科室 / 项目组 / 其它会议的内容与决议，支持富文本排版与附件；创建后可在会议卡片中添加待办并指派给成员或团队成员。')}
       size="lg"
       busy={mutation.isPending}
       footer={
@@ -250,26 +292,49 @@ export function MeetingFormModal({ open, target, onClose, onSaved }: MeetingForm
             placeholder={t('例如：林知远、周明哲、陈思远')}
           />
         </Field>
-        <Field label={t('会议内容')} className="span-2">
-          <textarea
-            className="textarea"
-            rows={4}
+        <div className="field span-2">
+          <span className="field-label">{t('会议内容')}</span>
+          <RichTextEditor
             value={content}
-            onChange={(event) => setContent(event.target.value)}
-            maxLength={8000}
-            placeholder={t('记录会议讨论要点、进展与问题')}
+            onChange={setContent}
+            placeholder={t('记录会议讨论要点、进展与问题，支持标题、加粗、列表与链接等排版')}
+            ariaLabel={t('会议内容')}
+            minHeight={150}
+            disabled={mutation.isPending}
           />
-        </Field>
-        <Field label={t('决议与结论')} className="span-2">
-          <textarea
-            className="textarea"
-            rows={3}
+        </div>
+        <div className="field span-2">
+          <span className="field-label">{t('决议与结论')}</span>
+          <RichTextEditor
             value={decisions}
-            onChange={(event) => setDecisions(event.target.value)}
-            maxLength={4000}
+            onChange={setDecisions}
             placeholder={t('记录会议形成的决议、结论与后续要求')}
+            ariaLabel={t('决议与结论')}
+            minHeight={110}
+            disabled={mutation.isPending}
           />
-        </Field>
+        </div>
+        <div className="span-2">
+          {isEdit && target ? (
+            <AttachmentManager
+              entityType="meeting"
+              entityId={target.id}
+              attachments={target.attachments}
+              canEdit
+              onChanged={() => {
+                queryClient.invalidateQueries({ queryKey: ['meetings'] });
+              }}
+            />
+          ) : (
+            <AttachmentManager
+              entityType="meeting"
+              entityId={null}
+              pendingFiles={pendingFiles}
+              onPendingChange={setPendingFiles}
+              canEdit
+            />
+          )}
+        </div>
       </form>
     </Modal>
   );

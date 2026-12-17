@@ -8,7 +8,9 @@ import { formatDateCN, formatDateTime } from '../lib/date';
 import { meetingTypeLabel, todoCanMaintain, todoStatusLabel, todoStatusTone } from '../lib/meeting';
 import { formatProjectLabel } from '../lib/project';
 import { useI18n } from '../preferences/PreferencesContext';
+import { AttachmentLinks } from './AttachmentManager';
 import { MeetingTodoEditModal } from './MeetingTodoEditModal';
+import { RichTextView } from './RichTextView';
 import { EmptyState, ErrorPane, LoadingPane, Avatar } from './ui';
 
 interface MeetingTodoBoardProps {
@@ -64,7 +66,10 @@ export function MeetingTodoBoard({ userId }: MeetingTodoBoardProps) {
             </span>
           </p>
         )}
-        {todo.description && <p className="meeting-todo-desc">{todo.description}</p>}
+        {todo.description && <RichTextView html={todo.description} className="meeting-todo-desc" />}
+        {todo.attachments && todo.attachments.length > 0 && (
+          <AttachmentLinks attachments={todo.attachments} compact className="meeting-todo-attachments" />
+        )}
         <div className="meeting-todo-meta">
           <span>
             <FileText size={13} aria-hidden="true" /> {todo.meetingTitle}
@@ -127,12 +132,15 @@ export function MeetingTodoBoard({ userId }: MeetingTodoBoardProps) {
           {projectLabel ? ` · ${projectLabel}` : ''} · {t('创建人')} {minute.createdByName}
           {minute.location ? ` · ${minute.location}` : ''}
         </p>
-        {minute.content && <p className="meeting-board-minute-text">{minute.content}</p>}
+        {minute.content && <RichTextView html={minute.content} className="meeting-board-minute-text" />}
         {minute.decisions && (
-          <p className="meeting-board-minute-text">
+          <div className="meeting-board-minute-text">
             <strong>{t('决议')}：</strong>
-            {minute.decisions}
-          </p>
+            <RichTextView html={minute.decisions} />
+          </div>
+        )}
+        {minute.attachments && minute.attachments.length > 0 && (
+          <AttachmentLinks attachments={minute.attachments} compact className="meeting-board-minute-attachments" />
         )}
         {minute.todos.length > 0 && (
           <ul className="meeting-board-minute-todos">

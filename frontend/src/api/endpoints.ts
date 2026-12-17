@@ -1,5 +1,7 @@
-import { api } from './client';
+import { api, downloadFile } from './client';
 import type {
+  Attachment,
+  AttachmentEntityType,
   BoardOverviewResponse,
   BoardSnapshotData,
   ChangeStatusPayload,
@@ -60,6 +62,18 @@ function qs(params: Record<string, QueryValue>): string {
   const text = search.toString();
   return text ? `?${text}` : '';
 }
+
+export const attachmentsApi = {
+  upload: (entityType: AttachmentEntityType, entityId: number, file: File) => {
+    const form = new FormData();
+    form.append('entityType', entityType);
+    form.append('entityId', String(entityId));
+    form.append('file', file);
+    return api<Attachment>('/attachments', { method: 'POST', body: form });
+  },
+  remove: (id: number) => api<void>(`/attachments/${id}`, { method: 'DELETE' }),
+  download: (id: number, fileName: string) => downloadFile(`/attachments/${id}/download`, fileName),
+};
 
 export const authApi = {
   login: (username: string, password: string) =>

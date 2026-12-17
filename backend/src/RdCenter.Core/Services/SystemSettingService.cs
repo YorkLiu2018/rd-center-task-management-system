@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using RdCenter.Core.Contracts;
@@ -15,6 +16,8 @@ public sealed class SystemSettingService
     public const string DefaultDeveloperName = "刘昌元";
     public const string DefaultEmail = "liuchangyuan@btl-auto.com";
     private static readonly Regex EmailPattern = new(@"^[^@\s]+@[^@\s]+\.[^@\s]+$", RegexOptions.Compiled);
+    /// <summary>系统版本来自仓库根目录 VERSION（构建时写入程序集信息版本），随每次迭代发布更新。</summary>
+    public static readonly string AppVersion = ResolveAppVersion();
 
     private readonly AppDbContext _db;
     private readonly IClock _clock;
@@ -34,7 +37,7 @@ public sealed class SystemSettingService
 
         var developer = rows.TryGetValue(ContactDeveloperKey, out var name) && !string.IsNullOrWhiteSpace(name) ? name : DefaultDeveloperName;
         var email = rows.TryGetValue(ContactEmailKey, out var mail) && !string.IsNullOrWhiteSpace(mail) ? mail : DefaultEmail;
-        return new ContactDto(developer, email);
+        return new ContactDto(developer, email, AppVersion);
     }
 
     public async Task<ContactDto> UpdateContactAsync(UpdateContactRequest req, CancellationToken ct)
@@ -54,7 +57,20 @@ public sealed class SystemSettingService
         await UpsertAsync(ContactDeveloperKey, developerName, now, ct);
         await UpsertAsync(ContactEmailKey, email, now, ct);
         await _db.SaveChangesAsync(ct);
-        return new ContactDto(developerName, email);
+        return new ContactDto(developerName, email, AppVersion);
+    }
+
+    private static string ResolveAppVersion()
+    {
+        var informational = typeof(SystemSettingService).Assembly
+            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+        if (!string.IsNullOrWhiteSpace(informational))
+        {
+            var plus = informational.IndexOf('+');
+            return plus >= 0 ? informational[..plus] : informational;
+        }
+        var assemblyVersion = typeof(SystemSettingService).Assembly.GetName().Version;
+        return assemblyVersion is null ? "0.0.0" : $"{assemblyVersion.Major}.{assemblyVersion.Minor}.{assemblyVersion.Build}";
     }
 
     private async Task UpsertAsync(string key, string value, DateTime now, CancellationToken ct)

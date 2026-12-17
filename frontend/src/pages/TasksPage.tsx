@@ -14,6 +14,7 @@ import { UserPicker } from '../components/UserPicker';
 import { WorkLogFormModal } from '../components/WorkLogFormModal';
 import { formatDateCN, formatHours } from '../lib/date';
 import { formatProjectLabel } from '../lib/project';
+import { richTextToPlain } from '../lib/richText';
 import { useDebouncedValue } from '../lib/hooks';
 import { invalidateTaskData } from '../lib/invalidation';
 import { canManageTask, STATUS_ORDER, statusLabel } from '../lib/taskFlow';
@@ -472,7 +473,7 @@ export function TasksPage() {
                             </span>
                           )}
                         </div>
-                        {task.description && <p className="task-cell-desc">{task.description}</p>}
+                        {task.description && <p className="task-cell-desc">{richTextToPlain(task.description)}</p>}
                       </td>
                       <td>
                         <span className="cell-person">
