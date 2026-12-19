@@ -1,0 +1,58 @@
+/* ============================================================
+   第八轮：敏捷看板报表视图高级查询与按人员分布、登录页短句
+   ============================================================ */
+
+.analytics-scope-line {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+.analytics-scope-line strong {
+  color: var(--text);
+  font-weight: 650;
+}
+
+.analytics-card-scope {
+  max-width: 340px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.analytics-advanced-panel {
+  margin: 0;
+}
+
+.analytics-advanced-grid {
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+}
+
+.analytics-advanced-hint {
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--text-3);
+}
+
+.analytics-advanced-panel .advanced-panel-head {
+  margin-bottom: 10px;
+}
+
+.stacked-rows.is-scrollable {
+  max-height: 420px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.poster-desc {
+  min-height: 1.8em;
+}
+
+@media (max-width: 760px) {
+  .analytics-card-scope {
+    max-width: 180px;
+  }
+}

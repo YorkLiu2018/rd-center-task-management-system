@@ -290,8 +290,20 @@ export const boardApi = {
   overview: (params: { departmentId?: number; date?: string } = {}) =>
     api<BoardOverviewResponse>(`/board/overview${qs({ departmentId: params.departmentId, date: params.date })}`),
   refresh: () => api<RefreshBoardResponse>('/board/refresh', { method: 'POST' }),
-  analytics: (departmentId?: number | '') =>
-    api<BoardAnalyticsResponse>(`/board/analytics${qs({ departmentId })}`),
+  analytics: (params: {
+    departmentId?: number | '';
+    sectionId?: number | '';
+    assigneeId?: number | '';
+    groupId?: number | '';
+  } = {}) =>
+    api<BoardAnalyticsResponse>(
+      `/board/analytics${qs({
+        departmentId: params.departmentId,
+        sectionId: params.sectionId,
+        assigneeId: params.assigneeId,
+        groupId: params.groupId,
+      })}`,
+    ),
 };
 
 export const summariesApi = {

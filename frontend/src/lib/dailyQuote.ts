@@ -32,6 +32,40 @@ export const DAILY_QUOTES: string[] = [
   '愿你今天的每一分投入，都闪闪发光。',
 ];
 
+/** 登录页副标题短句：30 条更简短的正能量文字，与主标题同样按日期每天轮换（30 天一轮回）。 */
+export const DAILY_SHORT_QUOTES: string[] = [
+  '今天也要元气满满。',
+  '保持热爱，奔赴山海。',
+  '眼里有光，脚下有路。',
+  '慢慢来，比较快。',
+  '你比想象中更优秀。',
+  '每一天都值得全力以赴。',
+  '心有热爱，自有光芒。',
+  '向前走，别回头。',
+  '认真生活的人最酷。',
+  '专注当下，未来可期。',
+  '相信努力的意义。',
+  '你的坚持终将美好。',
+  '保持节奏，稳步向前。',
+  '把日子过成自己喜欢的模样。',
+  '微光成炬，向阳而生。',
+  '行动是治愈焦虑的良药。',
+  '做难而正确的事。',
+  '今天的你也很棒。',
+  '心向远方，步履不停。',
+  '每一份努力都算数。',
+  '保持好奇，保持热爱。',
+  '允许一切发生，然后向前。',
+  '越努力，越幸运。',
+  '把平凡的日子过得滚烫。',
+  '别急，好运正在路上。',
+  '你只管努力，剩下的交给时间。',
+  '点亮自己，也温暖别人。',
+  '带着微笑出发。',
+  '愿你所求皆如愿。',
+  '今天，又是崭新的一天。',
+];
+
 /** 根据 YYYY-MM-DD 日期字符串返回当日寄语索引（UTC 日序号取模，同一天所有时区/刷新结果一致）。 */
 export function getDailyQuoteIndex(dateStr: string): number {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr);
@@ -44,4 +78,12 @@ export function getDailyQuoteIndex(dateStr: string): number {
 
 export function getDailyQuote(dateStr: string): string {
   return DAILY_QUOTES[getDailyQuoteIndex(dateStr)];
+}
+
+export function getDailyShortQuote(dateStr: string): string {
+  return DAILY_SHORT_QUOTES[getDailyShortQuoteIndex(dateStr)];
+}
+
+export function getDailyShortQuoteIndex(dateStr: string): number {
+  return getDailyQuoteIndex(dateStr) % DAILY_SHORT_QUOTES.length;
 }

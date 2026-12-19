@@ -283,13 +283,37 @@ export interface BoardDepartmentAnalytics {
   todoClosed: number;
 }
 
+export interface BoardMemberAnalytics {
+  userId: number;
+  userName: string;
+  departmentName: string | null;
+  sectionName: string | null;
+  taskTotal: number;
+  taskTodo: number;
+  taskInProgress: number;
+  taskBlocked: number;
+  taskDone: number;
+  todoTotal: number;
+  todoOpen: number;
+  todoInProgress: number;
+  todoDone: number;
+  todoClosed: number;
+}
+
 export interface BoardAnalyticsResponse {
   date: string;
   departmentId: number | null;
   departmentName: string | null;
+  sectionId: number | null;
+  sectionName: string | null;
+  assigneeId: number | null;
+  assigneeName: string | null;
+  groupId: number | null;
+  groupName: string | null;
   tasks: BoardTaskAnalytics;
   todos: BoardTodoAnalytics;
   departments: BoardDepartmentAnalytics[];
+  members: BoardMemberAnalytics[];
 }
 
 export interface RefreshBoardResponse {

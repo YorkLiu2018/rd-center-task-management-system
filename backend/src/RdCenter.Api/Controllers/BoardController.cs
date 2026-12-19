@@ -43,11 +43,15 @@ public sealed class BoardController : ControllerBase
         [FromQuery] long? departmentId = null, [FromQuery] DateOnly? date = null, CancellationToken ct = default) =>
         Ok(await _board.GetOverviewAsync(departmentId, date, ct));
 
-    /// <summary>敏捷看板报表视图：按全部或指定部门汇总任务 / 会议待办的数量与状态分布。</summary>
+    /// <summary>敏捷看板报表视图：按任意人员 / 部门 / 科室 / 负荷分组高级查询任务与会议待办的数量及状态分布。</summary>
     [HttpGet("analytics")]
     public async Task<ActionResult<BoardAnalyticsResponse>> GetAnalytics(
-        [FromQuery] long? departmentId = null, CancellationToken ct = default) =>
-        Ok(await _analytics.GetAsync(departmentId, ct));
+        [FromQuery] long? departmentId = null,
+        [FromQuery] long? sectionId = null,
+        [FromQuery] long? assigneeId = null,
+        [FromQuery] long? groupId = null,
+        CancellationToken ct = default) =>
+        Ok(await _analytics.GetAsync(departmentId, sectionId, assigneeId, groupId, ct));
 
     /// <summary>手动刷新当前账号权限范围内的当日看板快照（管理员全部、经理本部门、成员本人）。</summary>
     [HttpPost("refresh")]

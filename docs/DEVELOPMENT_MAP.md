@@ -2,7 +2,7 @@
 
 > 本文件是系统“维护入口”：记录每一层在哪里、数据如何流动、哪些口径不能改错、验证命令与常见变更步骤。按模块定位代码后，修改前先读对应“不变量”与“Playbook”。
 >
-> 当前版本 **v1.2.0**（仓库根目录 `VERSION` 单一来源，前端构建注入并展示在「联系我们 → 关于本系统」，后端 `/api/system/contact` 与 Windows 安装包 / GitHub Release 同步）。第七轮增量见文末 §17：登录页每日跑马灯寄语、敏捷看板报表视图（任务 / 待办饼图与按部门柱状图）、系统配置会议类型、会议主持人必填。第六轮增量见 §16。
+> 当前版本 **v1.3.0**（仓库根目录 `VERSION` 单一来源，前端构建注入并展示在「联系我们 → 关于本系统」，后端 `/api/system/contact` 与 Windows 安装包 / GitHub Release 同步）。第八轮增量见文末 §18：敏捷看板报表视图高级查询（任意人员 / 部门 / 科室 / 负荷分组动态匹配与按人员柱状图）、登录页副标题 30 条每日短句。第七轮增量见 §17，第六轮见 §16。
 
 > 第二轮增量已合并进本图：系统更名「研发中心北辰管理系统」、科室与系统配置、管理员修改/复位密码、敏捷看板个人趋势与粘性标题、任务高级/模糊查询、工时模糊查询、系统报表与 Excel/PDF 导出、联系我们、三套皮肤与中英文切换。
 
@@ -585,12 +585,13 @@ Provider 顺序：`QueryClientProvider > PreferencesProvider > ToastProvider > A
 - 测试会向演示库写入任务/工时/成员 `e2epwd`；需要干净环境时先 `scripts/reset-demo-data.sql` 并重启 API。浏览器 `console.error` / `pageerror` 任一非空则失败。
 - 截图（45 张）输出到 `docs/screenshots/`：`01-login.png` … `39-load-group.png`、`40-board-meeting-todo.png`、`41-worklogs-advanced.png`、`42-meetings.png`、`43-meeting-created.png`、`44-team-batch.png`、`45-config-batch.png`。
 - 第四轮新增 `e2e/round4.mjs`：覆盖敏捷看板独立会议纪要与待办看板（本人维护进展 / 切换领导查看下属待办）、工时日志 / 工时汇总 / 负荷管理 / 系统报表高级查询面板、会议纪要新建 / 添加待办（筛选成员）/ 维护关闭 / 导出 Excel 与 Word（真实下载校验扩展名与大小）、成员管理 N+1/N+2 领导列 / 高级查询 / 全选筛选结果 / 批量修改（清空领导）/ 批量保存、系统配置搜索 / 全选查询结果 / 批量设置排序、英文导航 `Meeting Minutes`；在干净演示数据上运行通过。
+- 第八轮新增 `e2e/round8.mjs`（默认 `BASE_URL=http://localhost:5082`）：针对独立临时演示库运行，覆盖登录页副标题为当日短句（从源码读取 30 条短句按同一算法计算期望值，旧长文案已移除、长度 ≤ 20、主标题跑马灯保留）→ 报表视图「高级查询」部门 + 科室级联收窄 → 清空筛选 → 远程模糊搜索选定人员「陈思远」（返回 `assigneeId`，成员分布仅 1 人，人员柱状图 1 行）→ 清空 → 选择负荷分组「软件一科（4 人）」（返回 `groupId`，成员分布与人员柱状图均为 4 人，按部门动态匹配）→ 分组 + 部门「测试验证部」交集结果为空 → 范围摘要随条件实时变化；验证后临时库已删除。截图 55 张（新增 `55-board-analytics-advanced.png`，并更新 `01-login.png`、`54-login-marquee.png`）。
 - 第七轮新增 `e2e/round7.mjs`（默认 `BASE_URL=http://localhost:5082`）：针对独立临时演示库运行，覆盖登录页每日寄语跑马灯（双段文案、`poster-marquee-flow` 动画、旧标题移除）→ 敏捷看板「报表视图」切换（2 张 KPI 卡、任务 / 待办环形饼图分段与可访问标签、按部门堆叠柱状图、按部门筛选触发接口并更新范围）→ 系统配置「会议类型」新增「客户评审会」并改名为「客户方案评审会」→ 新建会议类型下拉仅显示 4 个内置 + 自定义已启用类型、清空主持人提交提示必填、填写主持人并创建会议、卡片显示新类型与主持人 → 停用自定义类型后新建下拉不再出现、历史会议仍显示原类型与主持人；验证后临时库已删除。截图 54 张（新增 `51-board-analytics.png`、`52-meeting-host-type.png`、`53-meeting-types-config.png`、`54-login-marquee.png`，并更新 `01-login.png`）。
 - 第六轮新增 `e2e/round6.mjs`（默认 `BASE_URL=http://localhost:5082`）：针对独立临时演示库运行，覆盖登录页无「每天站会」文案、联系我们展示 `v1.1.0`、新建任务（富文本加粗/无序列表 + 待上传附件）→ 详情富文本渲染与真实下载校验 → 编辑任务上传 / 删除附件、新建会议（内容/决议富文本 + 待上传附件）→ 自动弹出待办弹窗（富文本 + 待上传附件 + 指派成员）→ 会议卡片与待办行富文本 / 附件下载校验 → 切换英文检查 `Attachments`；验证后临时库已删除。截图 50 张（新增 `46-login-clean.png`、`47-contact-version.png`、`48-task-rich-attachment.png`、`49-meeting-rich-attachment.png`、`50-todo-attachment.png`，并更新 `01-login.png`、`29-contact.png`）。
 
 ## 10. 测试与验证地图
 
-### 10.1 后端（`backend/tests/RdCenter.Tests`，104 通过：57 单元 + 47 集成）
+### 10.1 后端（`backend/tests/RdCenter.Tests`，105 通过：57 单元 + 48 集成）
 
 - Unit：`PasswordHasherTests`、`TaskStatusesTests`、`WorkloadCalculatorTests`（哈希、状态机、计划工时公式/边界/工作日/逾期/已完成）、`LoadLevelsTests`（9 个用例：阈值 8.99/9/10/10.01/13/13.01/60 与等级排序）。
 - Integration（真实 MySQL `rd_center_tasks_test`，`TestInfrastructure` 每次重置表并建基线部门/科室/用户；`BaselineSeed` 含 `DeptDevId/DeptQaId/SectionDevId/SectionQaId/AdminId/ManagerId/AliceId/BobId/Manager2Id/GraceId`）：
@@ -608,10 +609,11 @@ Provider 顺序：`QueryClientProvider > PreferencesProvider > ToastProvider > A
   - `ProjectAndLoadTests`（4）：项目管理员配置/唯一性/公开选项/停用与任务关联/工时项目过滤；负荷分组 CRUD、批量成员与创建者/管理员权限；负荷日阈值（60/14 danger、12/11 warning、10/9 normal、8/4 under）、任务数、分页粒度、默认排序、分组 / 项目 / 科室筛选与错误码；系统报表项目筛选、按项目统计与 Excel/PDF 项目列导出。
   - `RichTextAttachmentTests`（4）：富文本服务端净化 + 超长/空标签处理；任务 / 会议 / 待办附件上传、下载、权限校验（越权 403 / 未登录 401 / 关闭待办 `TODO_CLOSED`）、DTO 携带附件、删除后 404；非法类型 / 超大小（测试环境 64KB 上限）/ 无文件校验与删除任务 / 会议时级联清理附件；`/api/system/contact` 返回版本号。
   - `UpgradePreservationTests`（5）：已有业务数据（成员/组织/任务/项目）时 `DemoDataSeeder` 跳过且自定义数据保留；全新空库仅含默认联系信息时仍正确种子演示数据（回归修复）；`DatabaseBackup.ForceBackupAsync` 生成包含 `CREATE TABLE` 与 `INSERT INTO users` 的有效 SQL；模拟迁移历史缺少最后一项时 `BackupBeforePendingMigrationsAsync` 自动备份并返回 `PendingMigrations=1`；`DatabaseInitializer.MigrateAsync` 在结构已最新时保留既有任务与成员且不产生备份。
+  - `Round8Tests`（1）：`BoardAnalytics_AdvancedQuery_ByUserDepartmentSectionAndLoadGroup`（按人员 / 部门 + 科室 / 任意科室 / 负荷分组 / 分组 + 部门交集 / 分组与人员无交集零值行 / 空分组 / 校验错误码，含按成员分布计数断言）。
   - `Round7Tests`（2）：`BoardAnalytics_SummarizesTasksAndTodos_OverallAndByDepartment`（4 状态任务 + 5 状态待办 + 逾期汇总、按部门分组、部门筛选、未知部门 400、未登录 401）；`MeetingTypesConfig_HostRequired_AndOnlyActiveTypesSelectable`（默认 4 类型、仅管理员配置、新增 / 重名 / 改名、主持人必填、自定义类型创建 / 筛选、停用后下拉不可选但历史可编辑、看板简报与 Excel / Word 导出含主持人及配置类型、引用中 / 内置类型不可删、未引用自定义可删、批量至少保留一个启用类型与批量排序）。
   - `Round4Tests`（4）：N+1/N+2 领导设置 / 不能是自己 / 按领导筛选 / search-ids 权限 / 批量修改（含 selectAll 按筛选）/ 批量停用后不能登录 / 管理员保护；部门 / 科室 / 项目配置批量启停与排序、启用成员保护与参数校验；会议纪要创建携带多负责人待办 / 筛选仅返回匹配待办 / 本人与直接间接下属待办看板 / 负责人更新状态与进展 / 越权 403 / 关闭锁定与创建者重开 / 追加团队待办 / 校验错误 / Excel 四工作表与 Word docx 读回 / 删除权限与级联；工时日志、工时汇总、负荷管理、系统报表高级查询与看板概览领导字段。
 
-### 10.2 前端单测（`frontend/src/**/*.test.*`，10 文件 51 通过）
+### 10.2 前端单测（`frontend/src/**/*.test.*`，10 文件 53 通过）
 
 - `lib/taskFlow.test.ts`（8）：状态机、文案、权限同步。
 - `lib/boardOptimistic.test.ts`（4）：乐观流转更新/回滚。
@@ -621,7 +623,7 @@ Provider 顺序：`QueryClientProvider > PreferencesProvider > ToastProvider > A
 - `components/HoursBarChart.test.tsx`（4）：柱状图可访问标签、tooltip、峰值标签不重叠、空态。
 - `components/TrendChart.test.tsx`（4）：双序列折线 + 柱形、可访问标签、tooltip、空态、英文周期标签。
 - `lib/richText.test.ts`（5）：XSS 净化（脚本 / 事件属性 / 危险协议 / iframe 移除，安全链接保留 rel/target）、历史纯文本转义与换行、空内容规范化、链接协议规范化、版本号格式。
-- `lib/dailyQuote.test.ts`（3）：30 条寄语互不重复、连续 30 天全部覆盖且每天不同、同一天确定性稳定、跨月 / 跨年 / 异常输入安全。
+- `lib/dailyQuote.test.ts`（5）：30 条主寄语互不重复 / 连续 30 天覆盖 / 确定性稳定 / 跨月跨年异常输入安全；30 条副标题短句互不重复 / ≤20 字 / 连续 30 天每天不重样覆盖。
 - `components/BoardAnalyticsCharts.test.tsx`（4）：`StatusDonutChart` 分段 / 图例占比 / 聚焦切换中心 / 空态；`DepartmentStatusBars` 堆叠段、可访问汇总标签、悬停明细、空部门 / 无数据空态。
 
 ### 10.3 不变量 → 测试索引（改动相关代码时先跑这些）
@@ -885,3 +887,23 @@ cd backend && dotnet publish src/RdCenter.Api/RdCenter.Api.csproj -c Release -o 
 - 开发库增量迁移验证：`start-system.bat --no-browser` 检测到 `AddMeetingTypesAndHost` 待执行迁移，先自动备份到 `backups/rd_center_tasks-before-migration-1m-20261219-171259.sql`（178821 字节），再应用迁移；升级后核对：成员 18、部门 7、任务 42、工时 31、项目 9、负荷分组 4、会议纪要 6、会议待办 14 均与升级前一致；`meeting_types` 生成 4 个默认类型；原 6 条会议 `host` 已回填（`host=''` 为 0 条）；演示种子被守卫跳过（成员 18 / 部门 7 / 任务 42 / 工时 31 / 项目 9 / 负荷分组 4 / 会议纪要 6）；当前本地 API http://localhost:5080 运行 v1.2.0。
 - 发布与安装包：`dist/publish` 与 `dist/rd-center-task-management.zip`（9647910 字节，约 9.2 MB）、`dist/installer-app` 重建；`ISCC.exe installer/RdCenterTaskManagement.iss` 编译成功生成 `dist/RdCenterTaskManagement-Setup-1.2.0.exe`（48508690 字节，约 46.26 MB）；自包含载荷 `dist/installer-app/RdCenter.Api.exe` 以 Production 模式在 :5083 冒烟：`/api/health` 200、`/api/system/contact` 返回 `"version":"1.2.0"`、新库迁移后 `meeting_types` 4 条、首页 `<title>研发中心北辰管理系统</title>` 正常；受自动环境安全策略限制，**未在本机运行安装向导**（提权 / 服务 / 防火墙），需管理员手动验证安装与卸载。
 - 已知未在本轮复测项：`e2e/smoke.mjs`、`e2e/round4.mjs`、`e2e/round6.mjs`（需全新演示库；本轮为避免影响开发库真实数据未执行）；IIS / Redis 真实服务部署未在本机执行。
+
+## 18. 第八轮（v1.3.0）交付与验证记录
+
+### 改动清单
+- **版本**：`VERSION`、`frontend/package.json` / `package-lock.json`、`installer/RdCenterTaskManagement.iss` 同步 `1.3.0`；后端 `Directory.Build.props` 自动读取 `VERSION`，`/api/system/contact.version` 与「联系我们 → 关于本系统」显示 `v1.3.0`。
+- **报表视图高级查询**：
+  - 后端 `BoardAnalyticsResponse` 扩展 `SectionId/SectionName/AssigneeId/AssigneeName/GroupId/GroupName` 与 `Members[]`（`BoardMemberAnalyticsDto`：成员 + 部门 / 科室 + 任务 / 待办各状态计数）；`BoardAnalyticsService.GetAsync(departmentId, sectionId, assigneeId, groupId)` 支持任意组合过滤（任务与待办均按 `DepartmentId` / `SectionId` / `AssigneeId` 及负荷分组成员交集 `groupMemberIds.Contains(AssigneeId)` 过滤），校验部门 / 科室从属关系、人员、负荷分组存在性，返回按部门与按人员两个维度的状态计数；分组筛选无部门 / 科室条件时包含全部分组成员零值行，人员筛选时固定展示该成员，空分组返回零数据。
+  - `BoardController` `GET /api/board/analytics` 新增 `sectionId`、`assigneeId`、`groupId` 查询参数；`frontend/src/api/types.ts` / `endpoints.ts` 同步 `boardApi.analytics({departmentId, sectionId, assigneeId, groupId})`。
+  - 前端 `BoardAnalyticsPanel` 新增「高级查询」按钮与面板：远程模糊人员选择器 `UserPicker`（受当前部门 / 科室条件联动）、部门下拉、科室级联下拉、负荷分组下拉（`loadApi.groups()`，含任意自建分组及人数）、条件计数徽标、清空筛选 / 重置高级条件；顶部显示「当前范围：人员 / 部门 / 科室 / 分组」摘要；新增按人员任务与待办堆叠柱状图（`DepartmentStatusBars` 复用并支持 `scrollable` 滚动）；查询键 `['board','analytics',{...}]` 变化即时重新匹配并保留上一帧数据（`keepPreviousData`），仍随 `['board']` 失效与 60 秒轮询。
+- **登录页副标题每日短句**：`lib/dailyQuote.ts` 新增 `DAILY_SHORT_QUOTES`（30 条 ≤20 字短句）与 `getDailyShortQuote` / `getDailyShortQuoteIndex`（与主标题共用 UTC 日序号取模，30 天一轮回、每天不重样）；`LoginPage` 将原两行说明替换为单句 `dailyShortText`，`en.ts` 补充 30 条英文翻译；`dailyQuote.test.ts` 新增 2 项测试。
+- **样式**：新增 `styles/round8.css`（范围摘要行、高级查询面板间距、人员图表滚动区、卡片范围徽标截断）并在 `main.tsx` 引入。
+- **测试与文档**：新增 `Round8Tests`（1）；新增 `e2e/round8.mjs`；更新 `README.md`、`docs/DEPLOYMENT.md`、`installer/README-INSTALL.txt`、本文件；重新构建 `dist/publish`、`dist/rd-center-task-management.zip`、`dist/installer-app`、`dist/RdCenterTaskManagement-Setup-1.3.0.exe`；提交推送 main、打 tag `v1.3.0` 并创建 GitHub Release（附安装包与压缩包）。本轮无数据库结构变更，无新增迁移。
+
+### 验证记录（精确）
+- 后端：`dotnet test backend/RdCenter.sln` → **105 通过 / 0 失败**（57 单元 + 48 集成，真实 MySQL 测试库）。
+- 前端：`npx tsc --noEmit` 通过；`npm test` → **53 通过 / 0 失败**（10 文件）；`npm run build` 通过（JS `index-DM6JVFNX.js` 846530 字节，CSS `index-7ZQZTjaC.css` 133999 字节）；i18n 词典 1347 条、无重复与缺失 key。
+- 端到端：独立临时演示库 `rd_center_tasks_e2e_r8` + API :5082 运行 `BASE_URL=http://localhost:5082 node e2e/round8.mjs` → 全部 5 项通过且无浏览器 console/pageerror；验证后已停止临时 API 并删除临时库与临时上传目录，未触碰开发库数据。本轮未对含真实数据的开发库运行 `smoke.mjs` / `round4.mjs` / `round6.mjs` / `round7.mjs`。
+- 开发库核对：本轮无迁移；成员 18、部门 7、任务 42、工时 31、项目 9、负荷分组 4、会议纪要 6、会议待办 14、会议类型 4 保持不变；演示种子被守卫跳过；本地 API http://localhost:5080 运行 v1.3.0。
+- 发布与安装包：`dist/publish` 与 `dist/rd-center-task-management.zip`（9659051 字节，约 9.21 MB）、`dist/installer-app` 重建；`ISCC.exe installer/RdCenterTaskManagement.iss` 编译成功生成 `dist/RdCenterTaskManagement-Setup-1.3.0.exe`（48516913 字节，约 46.27 MB）；自包含载荷 `dist/installer-app/RdCenter.Api.exe` 以 Production 模式在 :5083 冒烟：`/api/health` 200、`/api/system/contact` 返回 `"version":"1.3.0"`、首页 `<title>研发中心北辰管理系统</title>` 正常；受自动环境安全策略限制，**未在本机运行安装向导**（提权 / 服务 / 防火墙），需管理员手动验证安装与卸载。
+- 已知未在本轮复测项：`e2e/smoke.mjs`、`e2e/round4.mjs`、`e2e/round6.mjs`、`e2e/round7.mjs`（需全新演示库；本轮为避免影响开发库真实数据未执行）；IIS / Redis 真实服务部署未在本机执行。

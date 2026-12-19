@@ -8,7 +8,7 @@ import { useAuth } from '../auth/AuthContext';
 import { PreferenceControls } from '../components/PreferencesControls';
 import { FullPageLoading } from '../components/ProtectedRoute';
 import { formatBlockedDuration, formatDateCN, todayStr, weekdayLabel } from '../lib/date';
-import { getDailyQuote } from '../lib/dailyQuote';
+import { getDailyQuote, getDailyShortQuote } from '../lib/dailyQuote';
 import { useI18n } from '../preferences/PreferencesContext';
 
 const DEMO_ACCOUNTS = [
@@ -30,6 +30,7 @@ export function LoginPage() {
   const today = todayStr();
   const dailyQuote = getDailyQuote(today);
   const dailyQuoteText = t(dailyQuote);
+  const dailyShortText = t(getDailyShortQuote(today));
   const contactQuery = useQuery({
     queryKey: ['system', 'contact'],
     queryFn: () => systemApi.contact(),
@@ -102,11 +103,7 @@ export function LoginPage() {
               <span className="poster-marquee-item">{dailyQuoteText}</span>
             </span>
           </h1>
-          <p className="poster-desc">
-            {t('选中任何一位同事，十分钟过完进行中任务、计划工时、实际投入与阻塞。')}
-            <br />
-            {t('任务流转留痕，工时只有一个真相源。')}
-          </p>
+          <p className="poster-desc">{dailyShortText}</p>
         </div>
 
         <div className="poster-board" aria-hidden="true">

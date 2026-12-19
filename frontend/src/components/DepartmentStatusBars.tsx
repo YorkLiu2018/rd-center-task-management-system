@@ -18,10 +18,11 @@ interface DepartmentStatusBarsProps {
   segments: StackedSegmentDef[];
   rows: StackedRow[];
   emptyText?: string;
+  scrollable?: boolean;
 }
 
 /** 按部门堆叠横向柱状图：每个部门一条状态构成柱，带图例、悬停明细与可访问标签。 */
-export function DepartmentStatusBars({ segments, rows, emptyText }: DepartmentStatusBarsProps) {
+export function DepartmentStatusBars({ segments, rows, emptyText, scrollable = false }: DepartmentStatusBarsProps) {
   const { t } = useI18n();
   const [active, setActive] = useState<{ rowKey: string; segmentKey: string } | null>(null);
 
@@ -45,7 +46,7 @@ export function DepartmentStatusBars({ segments, rows, emptyText }: DepartmentSt
           </span>
         ))}
       </div>
-      <div className="stacked-rows">
+      <div className={`stacked-rows ${scrollable ? 'is-scrollable' : ''}`.trim()}>
         {rows.map((row) => {
           const summary = segments
             .map((segment) => `${segment.label} ${row.values[segment.key] ?? 0}`)
