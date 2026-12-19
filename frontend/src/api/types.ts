@@ -249,6 +249,49 @@ export interface BoardOverviewResponse {
   users: BoardOverviewItem[];
 }
 
+export interface BoardTaskAnalytics {
+  total: number;
+  todo: number;
+  inProgress: number;
+  blocked: number;
+  done: number;
+  overdue: number;
+  active: number;
+}
+
+export interface BoardTodoAnalytics {
+  total: number;
+  open: number;
+  inProgress: number;
+  done: number;
+  closed: number;
+  overdue: number;
+}
+
+export interface BoardDepartmentAnalytics {
+  departmentId: number;
+  departmentName: string;
+  taskTotal: number;
+  taskTodo: number;
+  taskInProgress: number;
+  taskBlocked: number;
+  taskDone: number;
+  todoTotal: number;
+  todoOpen: number;
+  todoInProgress: number;
+  todoDone: number;
+  todoClosed: number;
+}
+
+export interface BoardAnalyticsResponse {
+  date: string;
+  departmentId: number | null;
+  departmentName: string | null;
+  tasks: BoardTaskAnalytics;
+  todos: BoardTodoAnalytics;
+  departments: BoardDepartmentAnalytics[];
+}
+
 export interface RefreshBoardResponse {
   refreshedUsers: number;
   date: string;
@@ -647,8 +690,21 @@ export interface BatchConfigChanges {
 }
 
 // ---------------- 会议纪要与待办 ----------------
-export type MeetingType = 'department' | 'section' | 'project' | 'other';
+export type MeetingType = string;
 export type MeetingTodoStatus = 'open' | 'in_progress' | 'done' | 'closed';
+
+export interface MeetingTypeOption {
+  id: number;
+  code: string;
+  name: string;
+  active: boolean;
+  sortOrder: number;
+  isSystem: boolean;
+}
+
+export interface MeetingTypeAdmin extends MeetingTypeOption {
+  meetingCount: number;
+}
 
 export interface MeetingTodoLog {
   id: number;
@@ -666,6 +722,7 @@ export interface MeetingTodo {
   meetingTitle: string;
   meetingDate: string;
   meetingType: MeetingType;
+  meetingTypeName: string;
   departmentId: number;
   departmentName: string | null;
   sectionId: number | null;
@@ -700,6 +757,7 @@ export interface MeetingMinute {
   id: number;
   title: string;
   meetingType: MeetingType;
+  meetingTypeName: string;
   departmentId: number;
   departmentName: string;
   sectionId: number | null;
@@ -710,6 +768,7 @@ export interface MeetingMinute {
   projectNumber: string | null;
   meetingDate: string;
   location: string | null;
+  host: string;
   attendees: string | null;
   content: string | null;
   decisions: string | null;
@@ -736,8 +795,10 @@ export interface MeetingMinuteBrief {
   id: number;
   title: string;
   meetingType: MeetingType;
+  meetingTypeName: string;
   meetingDate: string;
   location: string | null;
+  host: string;
   content: string | null;
   decisions: string | null;
   departmentName: string;
@@ -805,6 +866,7 @@ export interface SaveMeetingPayload {
   projectId: number | null;
   meetingDate: string;
   location: string | null;
+  host: string;
   attendees: string | null;
   content: string | null;
   decisions: string | null;

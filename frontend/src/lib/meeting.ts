@@ -1,7 +1,7 @@
 import type { MeetingTodo, MeetingTodoStatus, MeetingType } from '../api/types';
 import { translate } from '../i18n';
 
-const MEETING_TYPE_KEYS: Record<MeetingType, string> = {
+const MEETING_TYPE_KEYS: Record<string, string> = {
   department: '部门会议',
   section: '科室会议',
   project: '项目组会议',
@@ -15,15 +15,15 @@ const TODO_STATUS_KEYS: Record<MeetingTodoStatus, string> = {
   closed: '已关闭',
 };
 
-export function meetingTypeLabel(type: MeetingType | string): string {
-  return translate(MEETING_TYPE_KEYS[type as MeetingType] ?? '其它会议');
+export function meetingTypeLabel(type: MeetingType | string, configuredName?: string | null): string {
+  if (configuredName && configuredName.trim()) return translate(configuredName);
+  return translate(MEETING_TYPE_KEYS[type] ?? type ?? '其它会议');
 }
 
 export function todoStatusLabel(status: MeetingTodoStatus | string): string {
   return translate(TODO_STATUS_KEYS[status as MeetingTodoStatus] ?? status);
 }
 
-export const MEETING_TYPES: MeetingType[] = ['department', 'section', 'project', 'other'];
 export const TODO_STATUSES: MeetingTodoStatus[] = ['open', 'in_progress', 'done', 'closed'];
 
 export function todoStatusTone(status: MeetingTodoStatus): string {

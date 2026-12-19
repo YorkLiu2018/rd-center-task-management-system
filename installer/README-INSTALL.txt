@@ -1,4 +1,4 @@
-研发中心北辰管理系统（v1.1.0）- Windows 安装说明
+研发中心北辰管理系统（v1.2.0）- Windows 安装说明
 ================================================
 版本说明：安装包版本由项目根目录 VERSION 文件统一同步；安装完成后可在系统「联系我们 → 关于本系统」查看当前版本号。
 
@@ -9,7 +9,7 @@
 3. 使用管理员身份运行安装包（用于创建 Windows 服务与防火墙规则）。
 
 二、安装步骤
-1. 双击运行 RdCenterTaskManagement-Setup-1.1.0.exe。
+1. 双击运行 RdCenterTaskManagement-Setup-1.2.0.exe。
 2. 选择安装目录（默认 C:\Program Files\RdCenterTaskManagement）。
 3. 填写 MySQL 连接信息：
    - MySQL 主机 / 端口（默认 127.0.0.1:3306）
@@ -23,7 +23,7 @@
 
 三、静默安装（可选，用于批量部署）
 安装包支持通过命令行参数覆盖向导默认值：
-  RdCenterTaskManagement-Setup-1.1.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART ^
+  RdCenterTaskManagement-Setup-1.2.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART ^
     /DIR="D:\RdCenterTaskManagement" ^
     /PORT=5080 /DBHOST=127.0.0.1 /DBPORT=3306 /DBNAME=rd_center_tasks ^
     /DBUSER=rd_app /DBPASSWORD=YourDbPassword /DBROOTUSER=root /DBROOTPASSWORD=YourRootPassword ^
@@ -42,7 +42,9 @@
 - 安装脚本执行 CREATE DATABASE IF NOT EXISTS / 授权等操作，不会 DROP 数据库或表；升级时请保持
   数据库名、主机与端口与原版本一致（默认 rd_center_tasks，可直接沿用向导默认值）。
 - 演示数据仅在新装且数据库完全为空时写入；已有任何成员/任务/工时/项目/会议数据时不会写入演示数据。
-- 附件存储：本版本新增任务、会议纪要、待办附件上传。附件文件保存在
+- 会议类型与主持人：升级安装会保留系统配置中维护的会议类型；历史会议纪要如未填写主持人，
+  升级迁移会自动使用原创建人姓名回填，确保每条会议都有明确主持人。
+- 附件存储：任务、会议纪要、待办附件上传。附件文件保存在
   C:\ProgramData\RdCenterTaskManagement\uploads\（由生产配置 Attachments:UploadDirectory 指定，
   升级安装时会沿用旧配置中的附件目录，不会删除已有附件）；mysqldump 仅备份数据库，不会包含附件
   文件，请定期单独备份该 uploads\ 目录。单个附件不超过 20 MB，每个任务 / 会议 / 待办最多 20 个。

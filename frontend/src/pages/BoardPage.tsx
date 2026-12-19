@@ -3,12 +3,13 @@ import { useMutation, useQuery, useQueryClient, type QueryKey } from '@tanstack/
 import { useSearchParams } from 'react-router-dom';
 import { DndContext, DragOverlay, PointerSensor, pointerWithin, useSensor, useSensors } from '@dnd-kit/core';
 import type { DragEndEvent, DragStartEvent } from '@dnd-kit/core';
-import { GripVertical, RefreshCw } from 'lucide-react';
+import { GripVertical, LayoutGrid, PieChart, RefreshCw } from 'lucide-react';
 import { getErrorMessage } from '../api/client';
 import { boardApi, tasksApi } from '../api/endpoints';
 import type { BoardSnapshotData, BoardTaskCard, TaskItem, TaskStatus } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
 import { BlockedReasonModal } from '../components/BlockedReasonModal';
+import { BoardAnalyticsPanel } from '../components/BoardAnalyticsPanel';
 import { BoardKanban, TaskCardView } from '../components/BoardKanban';
 import { BoardRoster } from '../components/BoardRoster';
 import { MeetingTodoBoard } from '../components/MeetingTodoBoard';
@@ -65,6 +66,7 @@ export function BoardPage() {
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
 
+  const [view, setView] = useState<'board' | 'report'>('board');
   const [activeTask, setActiveTask] = useState<BoardTaskCard | null>(null);
   const [detailTaskId, setDetailTaskId] = useState<number | null>(null);
   const [formState, setFormState] = useState<{ open: boolean; task: TaskItem | null }>({ open: false, task: null });
@@ -204,21 +206,47 @@ export function BoardPage() {
       <div className="board-sticky-head">
         <PageHeader
           title={t('敏捷看板')}
-          description={t('每日站会或随时拉起的短会，按人过任务进展、计划工时、实际工时与阻塞。拖动卡片即可流转状态，点击卡片查看详情与流转记录。')}
+          description={t('每日站会或随时拉起的短会，按人过任务进展、计划工时、实际工时与阻塞；切换「报表视图」可一览整体任务与待办的数量及状态分布。')}
           actions={
-            <Button
-              variant="secondary"
-              icon={<RefreshCw size={15} />}
-              loading={refreshMutation.isPending}
-              onClick={() => refreshMutation.mutate()}
-            >
-              {t('刷新快照')}
-            </Button>
+            <div className="board-head-actions">
+              <div className="segmented board-view-switch" role="group" aria-label={t('敏捷看板视图')}>
+                <button
+                  type="button"
+                  className={`segmented-btn ${view === 'board' ? 'is-active' : ''}`}
+                  onClick={() => setView('board')}
+                  aria-pressed={view === 'board'}
+                >
+                  <LayoutGrid size={14} aria-hidden="true" />
+                  {t('人员看板')}
+                </button>
+                <button
+                  type="button"
+                  className={`segmented-btn ${view === 'report' ? 'is-active' : ''}`}
+                  onClick={() => setView('report')}
+                  aria-pressed={view === 'report'}
+                >
+                  <PieChart size={14} aria-hidden="true" />
+                  {t('报表视图')}
+                </button>
+              </div>
+              {view === 'board' && (
+                <Button
+                  variant="secondary"
+                  icon={<RefreshCw size={15} />}
+                  loading={refreshMutation.isPending}
+                  onClick={() => refreshMutation.mutate()}
+                >
+                  {t('刷新快照')}
+                </Button>
+              )}
+            </div>
           }
         />
       </div>
 
-      {overviewQuery.isLoading ? (
+      {view === 'report' ? (
+        <BoardAnalyticsPanel />
+      ) : overviewQuery.isLoading ? (
         <LoadingPane label={t('正在读取团队看板概览…')} />
       ) : overviewQuery.isError ? (
         <ErrorPane message={getErrorMessage(overviewQuery.error)} onRetry={() => void overviewQuery.refetch()} />

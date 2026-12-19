@@ -9,23 +9,26 @@ import {
   Info,
   Layers,
   Mail,
+  MessageSquare,
   Plus,
   Save,
   Search,
   ShieldCheck,
+  Trash2,
   UsersRound,
   X,
 } from 'lucide-react';
 import { getErrorMessage } from '../api/client';
 import { configApi } from '../api/endpoints';
-import type { BatchConfigChanges, DepartmentAdmin, ProjectAdmin, SectionAdmin } from '../api/types';
+import type { BatchConfigChanges, DepartmentAdmin, MeetingTypeAdmin, ProjectAdmin, SectionAdmin } from '../api/types';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Modal } from '../components/Modal';
 import { useToast } from '../components/Toast';
 import { Button, EmptyState, ErrorPane, Field, LoadingPane, PageHeader } from '../components/ui';
 import { roleLabel } from '../lib/taskFlow';
 import { useI18n } from '../preferences/PreferencesContext';
 
-type ConfigTab = 'departments' | 'sections' | 'projects' | 'contact' | 'roles';
+type ConfigTab = 'departments' | 'sections' | 'projects' | 'meetingTypes' | 'contact' | 'roles';
 
 interface DepartmentFormState {
   open: boolean;
@@ -39,6 +42,10 @@ interface ProjectFormState {
   open: boolean;
   target: ProjectAdmin | null;
 }
+interface MeetingTypeFormState {
+  open: boolean;
+  target: MeetingTypeAdmin | null;
+}
 
 export function SystemConfigPage() {
   const { t } = useI18n();
@@ -49,16 +56,22 @@ export function SystemConfigPage() {
   const [departmentForm, setDepartmentForm] = useState<DepartmentFormState>({ open: false, target: null });
   const [sectionForm, setSectionForm] = useState<SectionFormState>({ open: false, target: null });
   const [projectForm, setProjectForm] = useState<ProjectFormState>({ open: false, target: null });
+  const [meetingTypeForm, setMeetingTypeForm] = useState<MeetingTypeFormState>({ open: false, target: null });
+  const [deleteMeetingType, setDeleteMeetingType] = useState<MeetingTypeAdmin | null>(null);
+  const [deleteMeetingTypeError, setDeleteMeetingTypeError] = useState('');
 
   const [deptSearch, setDeptSearch] = useState('');
   const [sectionSearch, setSectionSearch] = useState('');
   const [projectSearch, setProjectSearch] = useState('');
+  const [meetingTypeSearch, setMeetingTypeSearch] = useState('');
   const [selectedDepts, setSelectedDepts] = useState<number[]>([]);
   const [selectedSections, setSelectedSections] = useState<number[]>([]);
   const [selectedProjects, setSelectedProjects] = useState<number[]>([]);
+  const [selectedMeetingTypes, setSelectedMeetingTypes] = useState<number[]>([]);
   const [deptSort, setDeptSort] = useState('');
   const [sectionSort, setSectionSort] = useState('');
   const [projectSort, setProjectSort] = useState('');
+  const [meetingTypeSort, setMeetingTypeSort] = useState('');
 
   const departmentsQuery = useQuery({
     queryKey: ['config', 'departments'],
@@ -72,6 +85,10 @@ export function SystemConfigPage() {
     queryKey: ['config', 'projects'],
     queryFn: () => configApi.projects(),
   });
+  const meetingTypesQuery = useQuery({
+    queryKey: ['config', 'meeting-types'],
+    queryFn: () => configApi.meetingTypes(),
+  });
   const settingsQuery = useQuery({
     queryKey: ['config', 'settings'],
     queryFn: () => configApi.settings(),
@@ -80,6 +97,7 @@ export function SystemConfigPage() {
   const departments = departmentsQuery.data ?? [];
   const sections = sectionsQuery.data ?? [];
   const projects = projectsQuery.data ?? [];
+  const meetingTypes = meetingTypesQuery.data ?? [];
 
   const filteredDepartments = useMemo(() => {
     const term = deptSearch.trim().toLowerCase();
@@ -103,6 +121,13 @@ export function SystemConfigPage() {
       : projects;
   }, [projects, projectSearch]);
 
+  const filteredMeetingTypes = useMemo(() => {
+    const term = meetingTypeSearch.trim().toLowerCase();
+    return term
+      ? meetingTypes.filter((type) => type.name.toLowerCase().includes(term))
+      : meetingTypes;
+  }, [meetingTypes, meetingTypeSearch]);
+
   useEffect(() => {
     setSelectedDepts([]);
   }, [deptSearch]);
@@ -112,22 +137,39 @@ export function SystemConfigPage() {
   useEffect(() => {
     setSelectedProjects([]);
   }, [projectSearch]);
+  useEffect(() => {
+    setSelectedMeetingTypes([]);
+  }, [meetingTypeSearch]);
 
-  type BatchKind = 'dept' | 'section' | 'project';
+  type BatchKind = 'dept' | 'section' | 'project' | 'meetingType';
   const batchMutation = useMutation({
     mutationFn: async (vars: { kind: BatchKind; ids: number[]; changes: BatchConfigChanges }) => {
       if (vars.kind === 'dept') return configApi.batchDepartments(vars.ids, vars.changes);
       if (vars.kind === 'section') return configApi.batchSections(vars.ids, vars.changes);
-      return configApi.batchProjects(vars.ids, vars.changes);
+      if (vars.kind === 'project') return configApi.batchProjects(vars.ids, vars.changes);
+      return configApi.batchMeetingTypes(vars.ids, vars.changes);
     },
     onSuccess: (result, vars) => {
       toast.success(t('已批量修改 {count} 项配置', { count: result.affected }));
       if (vars.kind === 'dept') setSelectedDepts([]);
       if (vars.kind === 'section') setSelectedSections([]);
       if (vars.kind === 'project') setSelectedProjects([]);
-      refreshOrg();
+      if (vars.kind === 'meetingType') setSelectedMeetingTypes([]);
+      if (vars.kind === 'meetingType') refreshMeetingTypes();
+      else refreshOrg();
     },
     onError: (error) => toast.error(getErrorMessage(error)),
+  });
+
+  const deleteMeetingTypeMutation = useMutation({
+    mutationFn: (id: number) => configApi.deleteMeetingType(id),
+    onSuccess: () => {
+      toast.success(t('会议类型已删除'));
+      setDeleteMeetingType(null);
+      setDeleteMeetingTypeError('');
+      refreshMeetingTypes();
+    },
+    onError: (error) => setDeleteMeetingTypeError(getErrorMessage(error)),
   });
 
   const toggleId = (id: number, setter: Dispatch<SetStateAction<number[]>>) =>
@@ -154,6 +196,13 @@ export function SystemConfigPage() {
     runBatch(kind, ids, { setSortOrder: true, sortOrder: parsed });
   };
 
+  const refreshMeetingTypes = () => {
+    queryClient.invalidateQueries({ queryKey: ['config', 'meeting-types'] });
+    queryClient.invalidateQueries({ queryKey: ['meeting-types'] });
+    queryClient.invalidateQueries({ queryKey: ['meetings'] });
+    queryClient.invalidateQueries({ queryKey: ['board'] });
+  };
+
   const refreshOrg = () => {
     queryClient.invalidateQueries({ queryKey: ['config', 'departments'] });
     queryClient.invalidateQueries({ queryKey: ['config', 'sections'] });
@@ -170,6 +219,7 @@ export function SystemConfigPage() {
     { id: 'departments', label: t('部门管理'), icon: <Building2 size={15} aria-hidden="true" /> },
     { id: 'sections', label: t('科室管理'), icon: <Layers size={15} aria-hidden="true" /> },
     { id: 'projects', label: t('项目管理'), icon: <Briefcase size={15} aria-hidden="true" /> },
+    { id: 'meetingTypes', label: t('会议类型'), icon: <MessageSquare size={15} aria-hidden="true" /> },
     { id: 'contact', label: t('联系信息'), icon: <Mail size={15} aria-hidden="true" /> },
     { id: 'roles', label: t('角色与口径说明'), icon: <ShieldCheck size={15} aria-hidden="true" /> },
   ];
@@ -178,7 +228,7 @@ export function SystemConfigPage() {
     <div className="page config-page">
       <PageHeader
         title={t('系统配置')}
-        description={t('统一维护部门、科室、角色说明与「联系我们」展示信息。所有成员归属、筛选下拉与报表选项均读取此处配置。')}
+        description={t('统一维护部门、科室、项目、会议类型、角色说明与「联系我们」展示信息。所有成员归属、筛选下拉、会议类型选项与报表选项均读取此处配置。')}
       />
 
       <div className="config-tabs" role="tablist" aria-label={t('系统配置分区')}>
@@ -536,6 +586,128 @@ export function SystemConfigPage() {
         </section>
       )}
 
+      {tab === 'meetingTypes' && (
+        <section className="panel config-panel" role="tabpanel" aria-label={t('会议类型')}>
+          <header className="panel-head">
+            <div>
+              <h2 className="panel-title">{t('会议类型')}</h2>
+              <p className="panel-sub">{t('配置新建会议纪要时「会议类型」下拉选项；仅启用的会议类型可供选择，停用后历史纪要仍保留原类型名称。')}</p>
+            </div>
+            <Button
+              variant="primary"
+              icon={<Plus size={15} />}
+              onClick={() => setMeetingTypeForm({ open: true, target: null })}
+            >
+              {t('新增会议类型')}
+            </Button>
+          </header>
+          <ConfigBatchBar
+            search={meetingTypeSearch}
+            onSearch={setMeetingTypeSearch}
+            placeholder={t('搜索会议类型名称')}
+            selectedCount={selectedMeetingTypes.length}
+            totalCount={filteredMeetingTypes.length}
+            onSelectAll={() => selectAllIds(filteredMeetingTypes.map((type) => type.id), setSelectedMeetingTypes)}
+            onInvert={() => invertIds(filteredMeetingTypes.map((type) => type.id), selectedMeetingTypes, setSelectedMeetingTypes)}
+            onClear={() => setSelectedMeetingTypes([])}
+            onEnable={() => runBatch('meetingType', selectedMeetingTypes, { setActive: true, active: true })}
+            onDisable={() => runBatch('meetingType', selectedMeetingTypes, { setActive: true, active: false })}
+            sortValue={meetingTypeSort}
+            onSortChange={setMeetingTypeSort}
+            onSort={() => runSortBatch('meetingType', selectedMeetingTypes, meetingTypeSort, () => toast.error(t('排序需为 0-9999 的整数。')))}
+            pending={batchMutation.isPending}
+          />
+          {meetingTypesQuery.isLoading ? (
+            <LoadingPane label={t('正在加载会议类型…')} />
+          ) : meetingTypesQuery.isError ? (
+            <ErrorPane message={getErrorMessage(meetingTypesQuery.error)} onRetry={() => void meetingTypesQuery.refetch()} />
+          ) : filteredMeetingTypes.length === 0 ? (
+            <EmptyState title={t('没有符合条件的会议类型')} description={t('换一个关键词试试。')} />
+          ) : (
+            <div className="table-scroll">
+              <table className="data-table config-table">
+                <thead>
+                  <tr>
+                    <th className="checkbox-cell">
+                      <input
+                        type="checkbox"
+                        checked={filteredMeetingTypes.length > 0 && filteredMeetingTypes.every((type) => selectedMeetingTypes.includes(type.id))}
+                        onChange={() => selectAllIds(filteredMeetingTypes.map((type) => type.id), setSelectedMeetingTypes)}
+                        aria-label={t('全选会议类型')}
+                      />
+                    </th>
+                    <th>{t('会议类型名称')}</th>
+                    <th className="num">{t('排序')}</th>
+                    <th className="num">{t('引用会议数')}</th>
+                    <th>{t('状态')}</th>
+                    <th className="th-actions">{t('操作')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredMeetingTypes.map((type) => (
+                    <tr key={type.id} className={`${type.active ? '' : 'row-inactive'} ${selectedMeetingTypes.includes(type.id) ? 'row-selected' : ''}`}>
+                      <td className="checkbox-cell">
+                        <input
+                          type="checkbox"
+                          checked={selectedMeetingTypes.includes(type.id)}
+                          onChange={() => toggleId(type.id, setSelectedMeetingTypes)}
+                          aria-label={t('选择会议类型 {name}', { name: type.name })}
+                        />
+                      </td>
+                      <td>
+                        <span className="config-name">{type.name}</span>
+                        {type.isSystem && <span className="config-system-tag">{t('系统内置')}</span>}
+                      </td>
+                      <td className="num">{type.sortOrder}</td>
+                      <td className="num">{type.meetingCount}</td>
+                      <td>
+                        {type.active ? (
+                          <span className="account-state is-active">
+                            <span className="state-dot" aria-hidden="true" />
+                            {t('启用中')}
+                          </span>
+                        ) : (
+                          <span className="account-state is-inactive">
+                            <span className="state-dot" aria-hidden="true" />
+                            {t('已停用')}
+                          </span>
+                        )}
+                      </td>
+                      <td className="cell-actions">
+                        <button
+                          type="button"
+                          className="row-action"
+                          title={t('编辑会议类型')}
+                          aria-label={t('编辑会议类型 {name}', { name: type.name })}
+                          onClick={() => setMeetingTypeForm({ open: true, target: type })}
+                        >
+                          <Edit3 size={15} />
+                        </button>
+                        {!type.isSystem && (
+                          <button
+                            type="button"
+                            className="row-action row-action-danger"
+                            title={type.meetingCount > 0 ? t('已被会议引用，不能删除，可停用') : t('删除会议类型')}
+                            aria-label={t('删除会议类型 {name}', { name: type.name })}
+                            disabled={type.meetingCount > 0 || deleteMeetingTypeMutation.isPending}
+                            onClick={() => {
+                              setDeleteMeetingTypeError('');
+                              setDeleteMeetingType(type);
+                            }}
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
+
       {tab === 'contact' && (
         <ContactSettingsPanel
           loading={settingsQuery.isLoading}
@@ -657,6 +829,37 @@ export function SystemConfigPage() {
           setProjectForm({ open: false, target: null });
         }}
       />
+
+      <MeetingTypeFormModal
+        open={meetingTypeForm.open}
+        target={meetingTypeForm.target}
+        onClose={() => setMeetingTypeForm({ open: false, target: null })}
+        onSaved={() => {
+          refreshMeetingTypes();
+          toast.success(meetingTypeForm.target ? t('会议类型已更新') : t('会议类型已创建'));
+          setMeetingTypeForm({ open: false, target: null });
+        }}
+      />
+
+      <ConfirmDialog
+        open={deleteMeetingType !== null}
+        title={t('删除会议类型')}
+        description={deleteMeetingType ? t('确认删除会议类型「{name}」？删除后不可恢复。', { name: deleteMeetingType.name }) : undefined}
+        confirmLabel={t('确认删除')}
+        danger
+        pending={deleteMeetingTypeMutation.isPending}
+        onCancel={() => {
+          if (!deleteMeetingTypeMutation.isPending) {
+            setDeleteMeetingType(null);
+            setDeleteMeetingTypeError('');
+          }
+        }}
+        onConfirm={() => {
+          if (deleteMeetingType) deleteMeetingTypeMutation.mutate(deleteMeetingType.id);
+        }}
+      >
+        {deleteMeetingTypeError && <p className="confirm-error" role="alert">{deleteMeetingTypeError}</p>}
+      </ConfirmDialog>
     </div>
   );
 }
@@ -780,6 +983,132 @@ function ContactSettingsPanel({
         </aside>
       </div>
     </section>
+  );
+}
+
+function MeetingTypeFormModal({
+  open,
+  target,
+  onClose,
+  onSaved,
+}: {
+  open: boolean;
+  target: MeetingTypeAdmin | null;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const { t } = useI18n();
+  const isEdit = Boolean(target);
+  const [name, setName] = useState('');
+  const [sortOrder, setSortOrder] = useState('0');
+  const [active, setActive] = useState(true);
+  const [formError, setFormError] = useState('');
+  const [nameError, setNameError] = useState('');
+
+  useEffect(() => {
+    if (!open) return;
+    setName(target?.name ?? '');
+    setSortOrder(String(target?.sortOrder ?? 0));
+    setActive(target?.active ?? true);
+    setFormError('');
+    setNameError('');
+  }, [open, target]);
+
+  const mutation = useMutation({
+    mutationFn: () => {
+      const payload = { name: name.trim(), sortOrder: Number(sortOrder) || 0, active };
+      return isEdit && target
+        ? configApi.updateMeetingType(target.id, payload)
+        : configApi.createMeetingType(payload);
+    },
+    onSuccess: onSaved,
+    onError: (error) => setFormError(getErrorMessage(error)),
+  });
+
+  const handleSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    setFormError('');
+    if (!name.trim()) {
+      setNameError(t('请填写会议类型名称。'));
+      return;
+    }
+    if (name.trim().length > 64) {
+      setNameError(t('会议类型名称不能超过 64 个字符。'));
+      return;
+    }
+    const order = Number(sortOrder);
+    if (!Number.isInteger(order) || order < 0 || order > 9999) {
+      setFormError(t('排序需为 0-9999 的整数。'));
+      return;
+    }
+    setNameError('');
+    mutation.mutate();
+  };
+
+  return (
+    <Modal
+      open={open}
+      onClose={() => {
+        if (!mutation.isPending) onClose();
+      }}
+      title={isEdit ? t('编辑会议类型') : t('新增会议类型')}
+      description={
+        isEdit
+          ? t('修改名称后历史会议纪要会同步显示新名称；停用后新建与编辑会议时不再出现在下拉选项中。')
+          : t('新增的会议类型启用后会出现在新建会议纪要的「会议类型」下拉选项中。')
+      }
+      size="sm"
+      busy={mutation.isPending}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose} disabled={mutation.isPending}>
+            {t('取消')}
+          </Button>
+          <Button variant="primary" type="submit" form="meeting-type-form" loading={mutation.isPending}>
+            {isEdit ? t('保存修改') : t('创建会议类型')}
+          </Button>
+        </>
+      }
+    >
+      <form id="meeting-type-form" className="form-grid" onSubmit={handleSubmit} noValidate>
+        {formError && (
+          <div className="form-error span-2" role="alert">
+            <AlertCircle size={16} aria-hidden="true" />
+            <span>{formError}</span>
+          </div>
+        )}
+        <Field label={t('会议类型名称')} required error={nameError} className="span-2">
+          <input
+            className="input"
+            data-autofocus="true"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            maxLength={64}
+            placeholder={t('例如：客户评审会')}
+          />
+        </Field>
+        <Field label={t('排序')} hint={t('数字越小越靠前（0-9999）')}>
+          <input
+            className="input"
+            type="number"
+            min={0}
+            max={9999}
+            value={sortOrder}
+            onChange={(event) => setSortOrder(event.target.value)}
+          />
+        </Field>
+        <div className="field">
+          <span className="field-label">{t('状态')}</span>
+          <label className="checkbox-row">
+            <input type="checkbox" checked={active} onChange={(event) => setActive(event.target.checked)} />
+            <span>
+              <span className="checkbox-title">{t('启用中')}</span>
+              <span className="checkbox-hint">{t('停用后新建会议不能再选择该会议类型。')}</span>
+            </span>
+          </label>
+        </div>
+      </form>
+    </Modal>
   );
 }
 

@@ -17,12 +17,14 @@ public sealed class MeetingService
     private readonly AppDbContext _db;
     private readonly IClock _clock;
     private readonly AttachmentService _attachments;
+    private readonly MeetingTypeService _meetingTypes;
 
-    public MeetingService(AppDbContext db, IClock clock, AttachmentService attachments)
+    public MeetingService(AppDbContext db, IClock clock, AttachmentService attachments, MeetingTypeService meetingTypes)
     {
         _db = db;
         _clock = clock;
         _attachments = attachments;
+        _meetingTypes = meetingTypes;
     }
 
     public async Task<PagedResult<MeetingMinuteDto>> ListAsync(MeetingQueryParams q, Actor actor, CancellationToken ct)
@@ -30,6 +32,7 @@ public sealed class MeetingService
         var viewer = await _db.RequireActiveUserAsync(actor, ct);
         var (start, end, _, _) = NormalizeRange(q.Granularity, q.From, q.To);
         ValidateFilters(q);
+        await _meetingTypes.EnsureFilterTypeAsync(q.MeetingType, ct);
         var page = Math.Max(1, q.Page);
         var pageSize = Math.Clamp(q.PageSize, 1, 100);
         var query = ApplyFilters(BaseQuery(), q, start, end);
@@ -40,7 +43,8 @@ public sealed class MeetingService
             .ToListAsync(ct);
         var attachmentMap = await LoadAttachmentMapAsync(
             rows.Select(m => m.Id), rows.SelectMany(m => m.Todos).Select(t => t.Id), ct);
-        var items = rows.Select(m => MapMeeting(m, viewer, q.AssigneeId, NormalizeTodoStatus(q.TodoStatus), attachmentMap)).ToList();
+        var typeNames = await _meetingTypes.GetNameMapAsync(ct);
+        var items = rows.Select(m => MapMeeting(m, viewer, q.AssigneeId, NormalizeTodoStatus(q.TodoStatus), attachmentMap, typeNames)).ToList();
         return new PagedResult<MeetingMinuteDto>(items, page, pageSize, total);
     }
 
@@ -51,7 +55,8 @@ public sealed class MeetingService
             ?? throw AppException.NotFound("MEETING_NOT_FOUND", "会议纪要不存在。");
         var attachmentMap = await LoadAttachmentMapAsync(
             new[] { meeting.Id }, meeting.Todos.Select(t => t.Id), ct);
-        return MapMeeting(meeting, viewer, null, null, attachmentMap);
+        var typeNames = await _meetingTypes.GetNameMapAsync(ct);
+        return MapMeeting(meeting, viewer, null, null, attachmentMap, typeNames);
     }
 
     public async Task<MeetingMinuteDto> CreateAsync(SaveMeetingMinuteRequest req, Actor actor, CancellationToken ct)
@@ -59,7 +64,8 @@ public sealed class MeetingService
         var viewer = await _db.RequireActiveUserAsync(actor, ct);
         var now = _clock.UtcNow;
         var title = ServiceSupport.RequireText(req.Title, "会议主题", 200);
-        var type = ValidateType(req.MeetingType);
+        var host = ServiceSupport.RequireText(req.Host, "会议主持人", 100);
+        var type = await _meetingTypes.ResolveForCreateAsync(req.MeetingType, ct);
         if (req.MeetingDate == default) throw AppException.BadRequest("VALIDATION_ERROR", "请选择会议日期。");
         var department = await _db.Departments.AsNoTracking().FirstOrDefaultAsync(d => d.Id == req.DepartmentId, ct)
             ?? throw AppException.BadRequest("DEPARTMENT_NOT_FOUND", "所选部门不存在。");
@@ -79,6 +85,7 @@ public sealed class MeetingService
             ProjectId = project?.Id,
             MeetingDate = req.MeetingDate,
             Location = location,
+            Host = host,
             Attendees = attendees,
             Content = content,
             Decisions = decisions,
@@ -130,7 +137,8 @@ public sealed class MeetingService
         EnsureMeetingEditor(meeting, viewer);
 
         var title = ServiceSupport.RequireText(req.Title, "会议主题", 200);
-        var type = ValidateType(req.MeetingType);
+        var host = ServiceSupport.RequireText(req.Host, "会议主持人", 100);
+        var type = await _meetingTypes.ResolveForUpdateAsync(req.MeetingType, meeting.MeetingType, ct);
         if (req.MeetingDate == default) throw AppException.BadRequest("VALIDATION_ERROR", "请选择会议日期。");
         var department = await _db.Departments.AsNoTracking().FirstOrDefaultAsync(d => d.Id == req.DepartmentId, ct)
             ?? throw AppException.BadRequest("DEPARTMENT_NOT_FOUND", "所选部门不存在。");
@@ -144,6 +152,7 @@ public sealed class MeetingService
         meeting.ProjectId = project?.Id;
         meeting.MeetingDate = req.MeetingDate;
         meeting.Location = ServiceSupport.OptionalText(req.Location, "会议地点", 200);
+        meeting.Host = host;
         meeting.Attendees = ServiceSupport.OptionalText(req.Attendees, "参会人员", 1000);
         meeting.Content = ServiceSupport.OptionalRichText(req.Content, "会议内容", 100000);
         meeting.Decisions = ServiceSupport.OptionalRichText(req.Decisions, "决议与结论", 50000);
@@ -213,7 +222,8 @@ public sealed class MeetingService
         var loaded = await BaseQuery().FirstAsync(m => m.Id == meetingId, ct);
         var attachmentMap = await LoadAttachmentMapAsync(
             new[] { loaded.Id }, loaded.Todos.Select(t => t.Id), ct);
-        var mapped = MapMeeting(loaded, viewer, null, null, attachmentMap);
+        var typeNames = await _meetingTypes.GetNameMapAsync(ct);
+        var mapped = MapMeeting(loaded, viewer, null, null, attachmentMap, typeNames);
         return mapped.Todos.Where(t => ids.Contains(t.Id)).ToList();
     }
 
@@ -352,11 +362,12 @@ public sealed class MeetingService
             .ToListAsync(ct);
         var allTodoIds = own.Concat(directTodos).Concat(indirectTodos).Select(t => t.Id).ToList();
         var attachmentMap = await LoadAttachmentMapAsync(minutes.Select(m => m.Id), allTodoIds, ct);
-        var ownDtos = SortTodos(own.Select(t => MapTodo(t, t.Meeting!, viewer, true, attachmentMap))).ToList();
-        var directDtos = SortTodos(directTodos.Select(t => MapTodo(t, t.Meeting!, viewer, true, attachmentMap))).ToList();
-        var indirectDtos = SortTodos(indirectTodos.Select(t => MapTodo(t, t.Meeting!, viewer, true, attachmentMap))).ToList();
+        var typeNames = await _meetingTypes.GetNameMapAsync(ct);
+        var ownDtos = SortTodos(own.Select(t => MapTodo(t, t.Meeting!, viewer, true, attachmentMap, typeNames))).ToList();
+        var directDtos = SortTodos(directTodos.Select(t => MapTodo(t, t.Meeting!, viewer, true, attachmentMap, typeNames))).ToList();
+        var indirectDtos = SortTodos(indirectTodos.Select(t => MapTodo(t, t.Meeting!, viewer, true, attachmentMap, typeNames))).ToList();
         var minuteBriefs = minutes.Select(m => new MeetingMinuteBriefDto(
-            m.Id, m.Title, m.MeetingType, m.MeetingDate, m.Location, m.Content, m.Decisions,
+            m.Id, m.Title, m.MeetingType, ResolveTypeName(typeNames, m.MeetingType), m.MeetingDate, m.Location, m.Host, m.Content, m.Decisions,
             m.Department?.Name ?? string.Empty, m.Section?.Name,
             m.Project?.CustomerName, m.Project?.ProjectCode, m.Project?.ProjectNumber,
             m.CreatedBy?.Name ?? string.Empty,
@@ -385,12 +396,14 @@ public sealed class MeetingService
         }
         var (start, end, _, _) = NormalizeRange(q.Granularity, q.From, q.To);
         ValidateFilters(q);
+        await _meetingTypes.EnsureFilterTypeAsync(q.MeetingType, ct);
+        var typeNames = await _meetingTypes.GetNameMapAsync(ct);
         var query = ApplyFilters(BaseQuery(), q, start, end);
         var rows = await query.OrderByDescending(m => m.MeetingDate).ThenByDescending(m => m.Id).ToListAsync(ct);
         if (rows.Count > 2000) rows = rows.Take(2000).ToList();
         var assigneeFilter = q.AssigneeId;
         var statusFilter = NormalizeTodoStatus(q.TodoStatus);
-        var meetings = rows.Select(m => MapMeeting(m, viewer, assigneeFilter, statusFilter))
+        var meetings = rows.Select(m => MapMeeting(m, viewer, assigneeFilter, statusFilter, null, typeNames))
             .Select(m => m with
             {
                 Content = RichTextSanitizer.ToPlainText(m.Content),
@@ -400,7 +413,11 @@ public sealed class MeetingService
             .ToList();
 
         var filterParts = new List<string> { "期间", $"{start:yyyy-MM-dd} 至 {end:yyyy-MM-dd}" };
-        if (!string.IsNullOrWhiteSpace(q.MeetingType)) filterParts.Add($"类型 {q.MeetingType}");
+        if (!string.IsNullOrWhiteSpace(q.MeetingType))
+        {
+            var typeCode = q.MeetingType.Trim().ToLowerInvariant();
+            filterParts.Add($"类型 {typeNames.GetValueOrDefault(typeCode, typeCode)}");
+        }
         if (q.DepartmentId.HasValue)
         {
             var name = await _db.Departments.AsNoTracking().Where(d => d.Id == q.DepartmentId).Select(d => d.Name).FirstOrDefaultAsync(ct);
@@ -496,6 +513,7 @@ public sealed class MeetingService
                 (m.Decisions != null && m.Decisions.Contains(term)) ||
                 (m.Location != null && m.Location.Contains(term)) ||
                 (m.Attendees != null && m.Attendees.Contains(term)) ||
+                (m.Host != null && m.Host.Contains(term)) ||
                 (m.Project != null && (m.Project.CustomerName.Contains(term) || m.Project.ProjectCode.Contains(term) || m.Project.ProjectNumber.Contains(term))) ||
                 m.Todos.Any(t => t.Title.Contains(term) || (t.Description != null && t.Description.Contains(term))
                     || (t.Assignee != null && (t.Assignee.Name.Contains(term) || t.Assignee.Username.Contains(term)))));
@@ -530,12 +548,6 @@ public sealed class MeetingService
 
     private static void ValidateFilters(MeetingQueryParams q)
     {
-        if (!string.IsNullOrWhiteSpace(q.MeetingType))
-        {
-            var type = q.MeetingType.Trim().ToLowerInvariant();
-            if (!MeetingTypes.IsValid(type))
-                throw AppException.BadRequest("INVALID_MEETING_TYPE", "会议类型只能是 department、section、project 或 other。");
-        }
         if (!string.IsNullOrWhiteSpace(q.TodoStatus) && !MeetingTodoStatuses.IsValid(q.TodoStatus.Trim().ToLowerInvariant()))
         {
             throw AppException.BadRequest("INVALID_TODO_STATUS", "待办状态只能是 open、in_progress、done 或 closed。");
@@ -544,14 +556,6 @@ public sealed class MeetingService
 
     private static string? NormalizeTodoStatus(string? status) =>
         string.IsNullOrWhiteSpace(status) ? null : status.Trim().ToLowerInvariant();
-
-    private static string ValidateType(string? type)
-    {
-        var normalized = string.IsNullOrWhiteSpace(type) ? MeetingTypes.Other : type.Trim().ToLowerInvariant();
-        if (!MeetingTypes.IsValid(normalized))
-            throw AppException.BadRequest("INVALID_MEETING_TYPE", "会议类型只能是 department、section、project 或 other。");
-        return normalized;
-    }
 
     private async Task<Section?> ResolveSectionAsync(long departmentId, long? sectionId, CancellationToken ct)
     {
@@ -633,7 +637,8 @@ public sealed class MeetingService
             .FirstOrDefaultAsync(t => t.Id == todoId, ct)
             ?? throw AppException.NotFound("MEETING_TODO_NOT_FOUND", "待办不存在。");
         var attachmentMap = await LoadAttachmentMapAsync(new[] { todo.MeetingId }, new[] { todo.Id }, ct);
-        return MapTodo(todo, todo.Meeting!, viewer, true, attachmentMap);
+        var typeNames = await _meetingTypes.GetNameMapAsync(ct);
+        return MapTodo(todo, todo.Meeting!, viewer, true, attachmentMap, typeNames);
     }
 
     private async Task<Dictionary<(string EntityType, long EntityId), List<AttachmentDto>>> LoadAttachmentMapAsync(
@@ -659,17 +664,24 @@ public sealed class MeetingService
         Dictionary<(string EntityType, long EntityId), List<AttachmentDto>> map, string entityType, long entityId) =>
         map.TryGetValue((entityType, entityId), out var list) ? list : Array.Empty<AttachmentDto>();
 
+    private static string ResolveTypeName(IReadOnlyDictionary<string, string>? typeNames, string code) =>
+        typeNames is not null && typeNames.TryGetValue(code, out var name) && !string.IsNullOrWhiteSpace(name)
+            ? name
+            : code;
+
     private MeetingMinuteDto MapMeeting(MeetingMinute m, User viewer, long? assigneeFilter, string? statusFilter,
-        Dictionary<(string EntityType, long EntityId), List<AttachmentDto>>? attachmentMap = null)
+        Dictionary<(string EntityType, long EntityId), List<AttachmentDto>>? attachmentMap = null,
+        IReadOnlyDictionary<string, string>? typeNames = null)
     {
         var todos = m.Todos.AsEnumerable();
         if (assigneeFilter.HasValue) todos = todos.Where(t => t.AssigneeId == assigneeFilter.Value);
         if (statusFilter is not null) todos = todos.Where(t => t.Status == statusFilter);
-        var mappedTodos = SortTodos(todos.Select(t => MapTodo(t, m, viewer, true, attachmentMap))).ToList();
+        var mappedTodos = SortTodos(todos.Select(t => MapTodo(t, m, viewer, true, attachmentMap, typeNames))).ToList();
         return new MeetingMinuteDto(
-            m.Id, m.Title, m.MeetingType, m.DepartmentId, m.Department?.Name ?? string.Empty,
+            m.Id, m.Title, m.MeetingType, ResolveTypeName(typeNames, m.MeetingType),
+            m.DepartmentId, m.Department?.Name ?? string.Empty,
             m.SectionId, m.Section?.Name, m.ProjectId, m.Project?.CustomerName, m.Project?.ProjectCode, m.Project?.ProjectNumber,
-            m.MeetingDate, m.Location, m.Attendees, m.Content, m.Decisions,
+            m.MeetingDate, m.Location, m.Host, m.Attendees, m.Content, m.Decisions,
             m.CreatedById, m.CreatedBy?.Name ?? string.Empty, m.CreatedAt.AsUtc(), m.UpdatedAt.AsUtc(),
             viewer.Role == Roles.Admin || m.CreatedById == viewer.Id,
             mappedTodos,
@@ -679,7 +691,8 @@ public sealed class MeetingService
     }
 
     private MeetingTodoDto MapTodo(MeetingTodo t, MeetingMinute m, User viewer, bool includeLogs,
-        Dictionary<(string EntityType, long EntityId), List<AttachmentDto>>? attachmentMap = null)
+        Dictionary<(string EntityType, long EntityId), List<AttachmentDto>>? attachmentMap = null,
+        IReadOnlyDictionary<string, string>? typeNames = null)
     {
         var isAssignee = t.AssigneeId == viewer.Id;
         var isManager = viewer.Role == Roles.Admin || m.CreatedById == viewer.Id;
@@ -694,7 +707,7 @@ public sealed class MeetingService
                 l.Id, l.FromStatus, l.ToStatus, l.Note, l.CreatedById, l.CreatedBy?.Name ?? string.Empty, l.CreatedAt.AsUtc())).ToList()
             : null;
         return new MeetingTodoDto(
-            t.Id, t.MeetingId, m.Title, m.MeetingDate, m.MeetingType,
+            t.Id, t.MeetingId, m.Title, m.MeetingDate, m.MeetingType, ResolveTypeName(typeNames, m.MeetingType),
             t.DepartmentId, m.Department?.Name, t.SectionId, m.Section?.Name,
             m.ProjectId, m.Project?.CustomerName, m.Project?.ProjectCode, m.Project?.ProjectNumber,
             t.Title, t.Description,

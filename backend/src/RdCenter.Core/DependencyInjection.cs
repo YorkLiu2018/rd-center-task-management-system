@@ -29,6 +29,8 @@ public static class DependencyInjection
         services.AddScoped<ReportService>();
         services.AddScoped<MeetingService>();
         services.AddScoped<AttachmentService>();
+        services.AddScoped<MeetingTypeService>();
+        services.AddScoped<BoardAnalyticsService>();
         services.AddSingleton<ReportExportService>();
         return services;
     }

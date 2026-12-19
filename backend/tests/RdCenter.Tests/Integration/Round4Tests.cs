@@ -194,6 +194,7 @@ public class Round4Tests : IntegrationTestBase
             projectId = (long?)null,
             meetingDate = Today,
             location = "3F 会议室",
+            host = "林知远",
             attendees = "林知远、周明哲、陈思远、赵一鸣",
             content = "同步任务与会议待办进展",
             decisions = "本周完成待办闭环",
@@ -247,7 +248,7 @@ public class Round4Tests : IntegrationTestBase
         {
             title = "越权修改", meetingType = "department", departmentId = Seed.DeptDevId,
             sectionId = Seed.SectionDevId, projectId = (long?)null, meetingDate = Today,
-            location = (string?)null, attendees = (string?)null, content = (string?)null, decisions = (string?)null,
+            location = (string?)null, host = "林知远", attendees = (string?)null, content = (string?)null, decisions = (string?)null,
         }), 403);
 
         // 关闭待办后锁定；负责人不能自行重新打开；创建者可以重新打开
@@ -276,11 +277,11 @@ public class Round4Tests : IntegrationTestBase
         // 校验
         Assert.Equal("INVALID_MEETING_TYPE", (await ReadErrorAsync(await admin.PostAsJsonAsync("/api/meetings", new
         {
-            title = "非法类型", meetingType = "invalid", departmentId = Seed.DeptDevId, meetingDate = Today,
+            title = "非法类型", meetingType = "invalid", departmentId = Seed.DeptDevId, meetingDate = Today, host = "林知远",
         }), 400)).Code);
         Assert.Equal("TODO_ASSIGNEE_REQUIRED", (await ReadErrorAsync(await admin.PostAsJsonAsync("/api/meetings", new
         {
-            title = "缺少负责人", meetingType = "other", departmentId = Seed.DeptDevId, meetingDate = Today,
+            title = "缺少负责人", meetingType = "other", departmentId = Seed.DeptDevId, meetingDate = Today, host = "林知远",
             todos = new[] { new { title = "待办", assigneeIds = Array.Empty<long>() } },
         }), 400)).Code);
         await ReadErrorAsync(await admin.GetAsync($"/api/meetings?from={Today:yyyy-MM-dd}&to={Today.AddDays(-1):yyyy-MM-dd}"), 400);

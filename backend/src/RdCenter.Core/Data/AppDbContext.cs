@@ -23,6 +23,7 @@ public class AppDbContext : DbContext
     public DbSet<MeetingTodo> MeetingTodos => Set<MeetingTodo>();
     public DbSet<MeetingTodoLog> MeetingTodoLogs => Set<MeetingTodoLog>();
     public DbSet<Attachment> Attachments => Set<Attachment>();
+    public DbSet<MeetingTypeConfig> MeetingTypeConfigs => Set<MeetingTypeConfig>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -174,8 +175,9 @@ public class AppDbContext : DbContext
             e.ToTable("meeting_minutes");
             e.HasKey(x => x.Id);
             e.Property(x => x.Title).HasMaxLength(200).IsRequired();
-            e.Property(x => x.MeetingType).HasMaxLength(20).IsRequired();
+            e.Property(x => x.MeetingType).HasMaxLength(64).IsRequired();
             e.Property(x => x.Location).HasMaxLength(200);
+            e.Property(x => x.Host).HasMaxLength(100).IsRequired();
             e.Property(x => x.Attendees).HasMaxLength(1000);
             e.Property(x => x.Content).HasColumnType("longtext");
             e.Property(x => x.Decisions).HasColumnType("longtext");
@@ -219,6 +221,17 @@ public class AppDbContext : DbContext
             e.HasIndex(x => x.DepartmentId).HasDatabaseName("ix_meeting_todo_logs_department_id");
             e.HasOne(x => x.Todo).WithMany(t => t.Logs).HasForeignKey(x => x.MeetingTodoId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(x => x.CreatedBy).WithMany().HasForeignKey(x => x.CreatedById).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<MeetingTypeConfig>(e =>
+        {
+            e.ToTable("meeting_types");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Code).HasMaxLength(64).IsRequired();
+            e.Property(x => x.Name).HasMaxLength(64).IsRequired();
+            e.HasIndex(x => x.Code).IsUnique().HasDatabaseName("ux_meeting_types_code");
+            e.HasIndex(x => x.Name).IsUnique().HasDatabaseName("ux_meeting_types_name");
+            e.HasIndex(x => new { x.Active, x.SortOrder }).HasDatabaseName("ix_meeting_types_active_sort_order");
         });
 
         modelBuilder.Entity<Attachment>(e =>

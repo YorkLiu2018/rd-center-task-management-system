@@ -2,6 +2,7 @@ import { api, downloadFile } from './client';
 import type {
   Attachment,
   AttachmentEntityType,
+  BoardAnalyticsResponse,
   BoardOverviewResponse,
   BoardSnapshotData,
   ChangeStatusPayload,
@@ -28,6 +29,8 @@ import type {
   MeetingTodo,
   MeetingTodoBoard,
   MeetingTodoStatus,
+  MeetingTypeAdmin,
+  MeetingTypeOption,
   SaveMeetingPayload,
   SaveMeetingTodoPayload,
   UpdateMeetingTodoPayload,
@@ -165,9 +168,21 @@ export const configApi = {
     api<ProjectAdmin>(`/config/projects/${id}`, { method: 'PUT', body: payload }),
   batchProjects: (ids: number[], changes: BatchConfigChanges) =>
     api<BatchUpdateResponse>('/config/projects/batch-update', { method: 'POST', body: { ids, changes } }),
+  meetingTypes: () => api<MeetingTypeAdmin[]>('/config/meeting-types'),
+  createMeetingType: (payload: { name: string; sortOrder: number; active: boolean }) =>
+    api<MeetingTypeAdmin>('/config/meeting-types', { method: 'POST', body: payload }),
+  updateMeetingType: (id: number, payload: { name: string; sortOrder: number; active: boolean }) =>
+    api<MeetingTypeAdmin>(`/config/meeting-types/${id}`, { method: 'PUT', body: payload }),
+  deleteMeetingType: (id: number) => api<void>(`/config/meeting-types/${id}`, { method: 'DELETE' }),
+  batchMeetingTypes: (ids: number[], changes: BatchConfigChanges) =>
+    api<BatchUpdateResponse>('/config/meeting-types/batch-update', { method: 'POST', body: { ids, changes } }),
   settings: () => api<ContactInfo>('/config/settings'),
   updateSettings: (payload: { developerName: string; email: string }) =>
     api<ContactInfo>('/config/settings', { method: 'PUT', body: payload }),
+};
+
+export const meetingTypesApi = {
+  list: () => api<MeetingTypeOption[]>('/meeting-types'),
 };
 
 export const systemApi = {
@@ -275,6 +290,8 @@ export const boardApi = {
   overview: (params: { departmentId?: number; date?: string } = {}) =>
     api<BoardOverviewResponse>(`/board/overview${qs({ departmentId: params.departmentId, date: params.date })}`),
   refresh: () => api<RefreshBoardResponse>('/board/refresh', { method: 'POST' }),
+  analytics: (departmentId?: number | '') =>
+    api<BoardAnalyticsResponse>(`/board/analytics${qs({ departmentId })}`),
 };
 
 export const summariesApi = {

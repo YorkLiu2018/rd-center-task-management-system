@@ -122,7 +122,7 @@ export function MeetingTodoBoard({ userId }: MeetingTodoBoardProps) {
     return (
       <article key={minute.id} className="meeting-board-minute-card">
         <header>
-          <span className="meeting-type-pill">{meetingTypeLabel(minute.meetingType)}</span>
+          <span className="meeting-type-pill">{meetingTypeLabel(minute.meetingType, minute.meetingTypeName)}</span>
           <strong>{minute.title}</strong>
           <span className="meeting-board-minute-date">{formatDateCN(minute.meetingDate, { year: true })}</span>
         </header>
@@ -130,7 +130,7 @@ export function MeetingTodoBoard({ userId }: MeetingTodoBoardProps) {
           {minute.departmentName}
           {minute.sectionName ? ` · ${minute.sectionName}` : ''}
           {projectLabel ? ` · ${projectLabel}` : ''} · {t('创建人')} {minute.createdByName}
-          {minute.location ? ` · ${minute.location}` : ''}
+          {minute.location ? ` · ${minute.location}` : ''} · {t('主持人')} {minute.host}
         </p>
         {minute.content && <RichTextView html={minute.content} className="meeting-board-minute-text" />}
         {minute.decisions && (

@@ -171,7 +171,7 @@ public sealed class IntegrationTestFixture : IAsyncLifetime
             await db.Database.ExecuteSqlRawAsync("SET FOREIGN_KEY_CHECKS = 0");
             foreach (var table in new[]
                      {
-                         "attachments", "meeting_todo_logs", "meeting_todos", "meeting_minutes",
+                         "attachments", "meeting_todo_logs", "meeting_todos", "meeting_minutes", "meeting_types",
                          "task_status_history", "work_logs", "board_snapshots", "tasks",
                          "load_group_members", "load_groups", "projects", "users",
                          "sections", "departments", "system_settings",
@@ -219,6 +219,12 @@ public sealed class IntegrationTestFixture : IAsyncLifetime
         var manager2 = U("manager2", "唐立新", qa, qaSection, Roles.Manager);
         var grace = U("grace", "许安然", qa, qaSection, Roles.Member);
         db.Users.AddRange(admin, manager, alice, bob, manager2, grace);
+        await db.SaveChangesAsync();
+        db.MeetingTypeConfigs.AddRange(
+            new MeetingTypeConfig { Code = MeetingTypes.Department, Name = "部门会议", Active = true, SortOrder = 10, IsSystem = true, CreatedAt = now, UpdatedAt = now },
+            new MeetingTypeConfig { Code = MeetingTypes.Section, Name = "科室会议", Active = true, SortOrder = 20, IsSystem = true, CreatedAt = now, UpdatedAt = now },
+            new MeetingTypeConfig { Code = MeetingTypes.Project, Name = "项目组会议", Active = true, SortOrder = 30, IsSystem = true, CreatedAt = now, UpdatedAt = now },
+            new MeetingTypeConfig { Code = MeetingTypes.Other, Name = "其它会议", Active = true, SortOrder = 40, IsSystem = true, CreatedAt = now, UpdatedAt = now });
         await db.SaveChangesAsync();
 
         Baseline = new BaselineSeed(

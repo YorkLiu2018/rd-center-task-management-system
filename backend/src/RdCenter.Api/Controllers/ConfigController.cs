@@ -16,12 +16,14 @@ public sealed class ConfigController : ControllerBase
     private readonly ConfigService _config;
     private readonly SystemSettingService _settings;
     private readonly ProjectService _projects;
+    private readonly MeetingTypeService _meetingTypes;
 
-    public ConfigController(ConfigService config, SystemSettingService settings, ProjectService projects)
+    public ConfigController(ConfigService config, SystemSettingService settings, ProjectService projects, MeetingTypeService meetingTypes)
     {
         _config = config;
         _settings = settings;
         _projects = projects;
+        _meetingTypes = meetingTypes;
     }
 
     [HttpGet("projects")]
@@ -87,6 +89,34 @@ public sealed class ConfigController : ControllerBase
     public async Task<ActionResult<BatchUpdateResponse>> BatchUpdateSections(
         [FromBody] BatchSectionUpdateRequest request, CancellationToken ct) =>
         Ok(await _config.BatchUpdateSectionsAsync(request, User.GetActor(), ct));
+
+    [HttpGet("meeting-types")]
+    public async Task<ActionResult<IReadOnlyList<MeetingTypeAdminDto>>> ListMeetingTypes(CancellationToken ct) =>
+        Ok(await _meetingTypes.ListAdminAsync(User.GetActor(), ct));
+
+    [HttpPost("meeting-types")]
+    public async Task<ActionResult<MeetingTypeAdminDto>> CreateMeetingType([FromBody] SaveMeetingTypeRequest request, CancellationToken ct)
+    {
+        var created = await _meetingTypes.CreateAsync(request, User.GetActor(), ct);
+        return Created($"/api/config/meeting-types/{created.Id}", created);
+    }
+
+    [HttpPut("meeting-types/{id:long}")]
+    public async Task<ActionResult<MeetingTypeAdminDto>> UpdateMeetingType(
+        long id, [FromBody] SaveMeetingTypeRequest request, CancellationToken ct) =>
+        Ok(await _meetingTypes.UpdateAsync(id, request, User.GetActor(), ct));
+
+    [HttpDelete("meeting-types/{id:long}")]
+    public async Task<IActionResult> DeleteMeetingType(long id, CancellationToken ct)
+    {
+        await _meetingTypes.DeleteAsync(id, User.GetActor(), ct);
+        return NoContent();
+    }
+
+    [HttpPost("meeting-types/batch-update")]
+    public async Task<ActionResult<BatchUpdateResponse>> BatchUpdateMeetingTypes(
+        [FromBody] BatchMeetingTypeUpdateRequest request, CancellationToken ct) =>
+        Ok(await _meetingTypes.BatchUpdateAsync(request, User.GetActor(), ct));
 
     [HttpGet("settings")]
     public async Task<ActionResult<ContactDto>> GetSettings(CancellationToken ct) =>

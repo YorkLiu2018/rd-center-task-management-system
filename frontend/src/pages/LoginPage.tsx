@@ -8,6 +8,7 @@ import { useAuth } from '../auth/AuthContext';
 import { PreferenceControls } from '../components/PreferencesControls';
 import { FullPageLoading } from '../components/ProtectedRoute';
 import { formatBlockedDuration, formatDateCN, todayStr, weekdayLabel } from '../lib/date';
+import { getDailyQuote } from '../lib/dailyQuote';
 import { useI18n } from '../preferences/PreferencesContext';
 
 const DEMO_ACCOUNTS = [
@@ -27,6 +28,8 @@ export function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
   const showDemoHints = import.meta.env.VITE_SHOW_DEMO_HINTS === 'true';
   const today = todayStr();
+  const dailyQuote = getDailyQuote(today);
+  const dailyQuoteText = t(dailyQuote);
   const contactQuery = useQuery({
     queryKey: ['system', 'contact'],
     queryFn: () => systemApi.contact(),
@@ -93,10 +96,11 @@ export function LoginPage() {
         </div>
 
         <div className="poster-copy">
-          <h1 className="poster-title">
-            {t('把今天的进展，')}
-            <br />
-            {t('摆到桌面上。')}
+          <h1 className="poster-marquee" aria-label={dailyQuoteText}>
+            <span className="poster-marquee-track" aria-hidden="true">
+              <span className="poster-marquee-item">{dailyQuoteText}</span>
+              <span className="poster-marquee-item">{dailyQuoteText}</span>
+            </span>
           </h1>
           <p className="poster-desc">
             {t('选中任何一位同事，十分钟过完进行中任务、计划工时、实际投入与阻塞。')}

@@ -100,6 +100,11 @@ const EN_ERROR_MESSAGES: Record<string, string> = {
   ATTACHMENT_NOT_FOUND: 'Attachment not found.',
   ATTACHMENT_FILE_MISSING: 'The attachment file is missing from storage.',
   INVALID_ENTITY_TYPE: 'Unsupported attachment target type.',
+  MEETING_TYPE_EXISTS: 'A meeting type with this name already exists.',
+  MEETING_TYPE_NOT_FOUND: 'Meeting type not found.',
+  MEETING_TYPE_SYSTEM: 'Built-in meeting types cannot be deleted. Rename or disable them instead.',
+  MEETING_TYPE_IN_USE: 'This meeting type is used by existing meeting minutes and cannot be deleted. Disable it instead.',
+  MEETING_TYPE_REQUIRED: 'At least one active meeting type must remain available.',
 };
 
 export function localizeError(locale: Locale, code: string | undefined, status: number | undefined, fallback: string): string {

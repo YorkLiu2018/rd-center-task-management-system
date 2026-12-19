@@ -2,10 +2,11 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertCircle } from 'lucide-react';
 import { getErrorMessage } from '../api/client';
-import { departmentsApi, meetingsApi, projectsApi } from '../api/endpoints';
+import { departmentsApi, meetingTypesApi, meetingsApi, projectsApi } from '../api/endpoints';
 import type { MeetingMinute, MeetingType } from '../api/types';
+import { useAuth } from '../auth/AuthContext';
 import { todayStr } from '../lib/date';
-import { MEETING_TYPES, meetingTypeLabel } from '../lib/meeting';
+import { meetingTypeLabel } from '../lib/meeting';
 import { formatProjectLabel } from '../lib/project';
 import { normalizeRichText } from '../lib/richText';
 import { uploadPendingAttachments, type UploadFailure } from '../lib/attachment';
@@ -27,23 +28,35 @@ const MAX_CONTENT_HTML_LENGTH = 100000;
 const MAX_DECISIONS_HTML_LENGTH = 50000;
 
 export function MeetingFormModal({ open, target, onClose, onSaved }: MeetingFormModalProps) {
+  const { user } = useAuth();
   const { t } = useI18n();
   const toast = useToast();
   const queryClient = useQueryClient();
   const isEdit = Boolean(target);
   const [title, setTitle] = useState('');
-  const [meetingType, setMeetingType] = useState<MeetingType>('department');
+  const [meetingType, setMeetingType] = useState<MeetingType>('');
   const [departmentId, setDepartmentId] = useState(0);
   const [sectionId, setSectionId] = useState(0);
   const [projectId, setProjectId] = useState<number | ''>('');
   const [meetingDate, setMeetingDate] = useState(todayStr());
   const [location, setLocation] = useState('');
+  const [host, setHost] = useState('');
   const [attendees, setAttendees] = useState('');
   const [content, setContent] = useState('');
   const [decisions, setDecisions] = useState('');
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
   const [titleError, setTitleError] = useState('');
+  const [hostError, setHostError] = useState('');
   const [formError, setFormError] = useState('');
+
+  const meetingTypesQuery = useQuery({
+    queryKey: ['meeting-types'],
+    queryFn: () => meetingTypesApi.list(),
+    enabled: open,
+    staleTime: 60_000,
+  });
+  const meetingTypes = meetingTypesQuery.data ?? [];
+  const activeMeetingTypes = meetingTypes.filter((item) => item.active);
 
   const departmentsQuery = useQuery({
     queryKey: ['departments'],
@@ -70,19 +83,33 @@ export function MeetingFormModal({ open, target, onClose, onSaved }: MeetingForm
   useEffect(() => {
     if (!open) return;
     setTitle(target?.title ?? '');
-    setMeetingType(target?.meetingType ?? 'department');
+    setMeetingType(target?.meetingType ?? '');
     setDepartmentId(target?.departmentId ?? departments[0]?.id ?? 0);
     setSectionId(target?.sectionId ?? 0);
     setProjectId(target?.projectId ?? '');
     setMeetingDate(target?.meetingDate ?? todayStr());
     setLocation(target?.location ?? '');
+    setHost(target?.host ?? user?.name ?? '');
     setAttendees(target?.attendees ?? '');
     setContent(target?.content ?? '');
     setDecisions(target?.decisions ?? '');
     setPendingFiles([]);
     setTitleError('');
+    setHostError('');
     setFormError('');
-  }, [open, target, departments]);
+  }, [open, target, departments, user?.name]);
+
+  useEffect(() => {
+    if (!open) return;
+    if (target) {
+      setMeetingType(target.meetingType);
+      return;
+    }
+    setMeetingType((current) => {
+      if (current && activeMeetingTypes.some((item) => item.code === current)) return current;
+      return activeMeetingTypes[0]?.code ?? '';
+    });
+  }, [open, target, meetingTypesQuery.data]);
 
   useEffect(() => {
     if (!open || sectionsQuery.isLoading || !sectionsQuery.data) return;
@@ -99,6 +126,7 @@ export function MeetingFormModal({ open, target, onClose, onSaved }: MeetingForm
         projectId: projectId === '' ? null : projectId,
         meetingDate,
         location: location.trim() || null,
+        host: host.trim(),
         attendees: attendees.trim() || null,
         content: normalizeRichText(content),
         decisions: normalizeRichText(decisions),
@@ -144,6 +172,21 @@ export function MeetingFormModal({ open, target, onClose, onSaved }: MeetingForm
       setTitleError(t('请填写会议主题。'));
       return;
     }
+    if (!host.trim()) {
+      setHostError(t('请填写会议主持人。'));
+      return;
+    }
+    if (host.trim().length > 100) {
+      setHostError(t('会议主持人不能超过 100 个字符。'));
+      return;
+    }
+    const typeValid =
+      activeMeetingTypes.some((item) => item.code === meetingType) ||
+      (isEdit && target !== null && meetingType === target.meetingType);
+    if (!meetingType || !typeValid) {
+      setFormError(t('请选择有效的会议类型。'));
+      return;
+    }
     if (!departmentId) {
       setFormError(t('请选择所属部门。'));
       return;
@@ -163,6 +206,7 @@ export function MeetingFormModal({ open, target, onClose, onSaved }: MeetingForm
       return;
     }
     setTitleError('');
+    setHostError('');
     mutation.mutate();
   };
 
@@ -205,15 +249,29 @@ export function MeetingFormModal({ open, target, onClose, onSaved }: MeetingForm
             placeholder={t('例如：软件开发部周例会')}
           />
         </Field>
-        <Field label={t('会议类型')} required>
+        <Field
+          label={t('会议类型')}
+          required
+          hint={t('会议类型由管理员在「系统配置 → 会议类型」维护，仅启用中的类型可供选择。')}
+        >
           <select
             className="select"
             value={meetingType}
             onChange={(event) => setMeetingType(event.target.value as MeetingType)}
           >
-            {MEETING_TYPES.map((type) => (
-              <option key={type} value={type}>
-                {meetingTypeLabel(type)}
+            {!meetingType && (
+              <option value="" disabled>
+                {t('请选择会议类型')}
+              </option>
+            )}
+            {isEdit && target && !activeMeetingTypes.some((item) => item.code === target.meetingType) && (
+              <option value={target.meetingType} disabled>
+                {meetingTypeLabel(target.meetingType, target.meetingTypeName)}（{t('已停用')}）
+              </option>
+            )}
+            {activeMeetingTypes.map((type) => (
+              <option key={type.code} value={type.code}>
+                {meetingTypeLabel(type.code, type.name)}
               </option>
             ))}
           </select>
@@ -281,6 +339,15 @@ export function MeetingFormModal({ open, target, onClose, onSaved }: MeetingForm
             onChange={(event) => setLocation(event.target.value)}
             maxLength={200}
             placeholder={t('例如：3F 大会议室')}
+          />
+        </Field>
+        <Field label={t('会议主持人')} required error={hostError} className="span-2">
+          <input
+            className="input"
+            value={host}
+            onChange={(event) => setHost(event.target.value)}
+            maxLength={100}
+            placeholder={t('例如：林知远')}
           />
         </Field>
         <Field label={t('参会人员')} className="span-2" hint={t('多名成员可用顿号或逗号分隔。')}>

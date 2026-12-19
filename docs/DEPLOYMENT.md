@@ -1,9 +1,9 @@
 # Windows Server + IIS 部署手册
 
-本文档面向研发中心运维 / 管理员，说明如何把「研发中心北辰管理系统」（当前版本 **v1.1.0**，版本号见仓库根目录 `VERSION`）部署到 Windows Server + 已有 MySQL 8.0 环境。应用层无状态（附件文件本体存放于可配置的持久化上传目录），可横向扩展。提供两种部署方式：
+本文档面向研发中心运维 / 管理员，说明如何把「研发中心北辰管理系统」（当前版本 **v1.2.0**，版本号见仓库根目录 `VERSION`）部署到 Windows Server + 已有 MySQL 8.0 环境。应用层无状态（附件文件本体存放于可配置的持久化上传目录），可横向扩展。提供两种部署方式：
 
 - **方式一（本文第 1–9 节）**：IIS 站点托管发布包（`dist/publish`），适合已有 IIS 运维体系的服务器；
-- **方式二（第 10 节）**：**Windows 安装向导安装包**（`dist/RdCenterTaskManagement-Setup-1.1.0.exe`），双击向导一键完成数据库初始化、生产配置、Windows 自启动服务注册、防火墙规则与健康检查，内置自包含 .NET 8 运行时，无需安装 .NET 或配置 IIS。
+- **方式二（第 10 节）**：**Windows 安装向导安装包**（`dist/RdCenterTaskManagement-Setup-1.2.0.exe`），双击向导一键完成数据库初始化、生产配置、Windows 自启动服务注册、防火墙规则与健康检查，内置自包含 .NET 8 运行时，无需安装 .NET 或配置 IIS。
 
 ## 1. 服务器前置
 
@@ -200,7 +200,7 @@ dotnet publish backend/src/RdCenter.Api/RdCenter.Api.csproj -c Release -o dist/p
    - **自动备份保护**：应用启动发现待执行迁移且数据库已有表结构时，会先调用 `mysqldump` 把完整数据库备份到 `Database:BackupDirectory`（默认 `C:\ProgramData\RdCenterTaskManagement\backups\`；IIS 多实例环境请确保应用池身份对该目录有写权限，或配置其他可写目录）；备份失败默认中止启动，可通过 `Database:AllowMigrateWithoutBackup=true` 显式放开（不推荐）。
    - **绝不执行 `scripts/reset-demo-data.sql`**（仅本地演示/自动化测试空库使用，且带非演示数据安全拦截）；`Database:SeedDemoData` 生产必须为 `false`，即便误设为 `true`，只要库中存在任意业务数据也不会写入演示数据。
    - 升级前可手工再备份一次：`mysqldump --single-transaction --routines --triggers rd_center_tasks > backup-before-upgrade.sql`。
-4. 冒烟：`GET /api/health`、登录、确认升级前已有的成员 / 任务 / 工时 / 项目 / 会议纪要与统计数据仍在；确认联系人页「关于本系统」展示的版本号已更新，历史纯文本任务描述 / 会议内容可正常显示，任务 / 会议 / 待办可上传并下载附件；打开「敏捷看板」并刷新快照、查看一条工时日志；在「系统配置 → 项目管理」确认项目列表可读取、任务可选择项目；打开「负荷管理」「使用说明」「会议纪要」页面正常；在「会议纪要」可新建会议并添加待办，在敏捷看板选中成员可见独立「会议纪要与待办」看板，Excel / Word 导出可下载。
+4. 冒烟：`GET /api/health`、登录、确认升级前已有的成员 / 任务 / 工时 / 项目 / 会议纪要与统计数据仍在；确认联系人页「关于本系统」展示的版本号已更新，历史纯文本任务描述 / 会议内容可正常显示，任务 / 会议 / 待办可上传并下载附件；确认「敏捷看板 → 报表视图」可展示任务 / 待办饼图与按部门柱状图，「系统配置 → 会议类型」保留 / 可维护会议类型，历史会议主持人已回填且新建会议必须填写主持人；打开「敏捷看板」并刷新快照、查看一条工时日志；在「系统配置 → 项目管理」确认项目列表可读取、任务可选择项目；打开「负荷管理」「使用说明」「会议纪要」页面正常；在「会议纪要」可新建会议并添加待办，在敏捷看板选中成员可见独立「会议纪要与待办」看板，Excel / Word 导出可下载。
 5. 回滚（应用）：应用目录切回上一版。数据库回滚（仅当迁移异常）：在维护窗口使用升级前备份恢复：
    `mysql -h <host> -P <port> -u root -p < backup-before-upgrade.sql`（应用自动备份文件同样可用 `mysql ... < <备份>.sql` 恢复；备份包含 CREATE DATABASE / USE 语句）。EF 迁移的 Down 仅在明确需要时手工执行。
 
@@ -219,6 +219,7 @@ dotnet publish backend/src/RdCenter.Api/RdCenter.Api.csproj -c Release -o dist/p
 - [ ] 验证「联系我们」与登录页底部展示的开发者信息为最新配置
 - [ ] 验证新增功能：成员 N+1 / N+2 领导配置与批量修改、会议纪要及待办（Excel / Word 导出）、所有模块高级查询
 - [ ] 附件上传目录 `Attachments__UploadDirectory` 已创建且应用池 / 服务账号具备读写权限，并纳入备份与恢复演练（`mysqldump` 只备份数据库，附件文件需单独备份该目录）
+- [ ] 「系统配置 → 会议类型」至少保留一个启用类型；新建 / 编辑会议强制填写会议主持人
 - [ ] 应用池回收 / 服务器重启后，验证后台快照刷新日志与看板显示
 
 ## 9. 生产模式冒烟命令（PowerShell / curl）
@@ -270,7 +271,7 @@ dotnet publish backend/src/RdCenter.Api/RdCenter.Api.csproj -c Release -r win-x6
 "D:\TOOLS\InnoSetup6\ISCC.exe" installer\RdCenterTaskManagement.iss
 ```
 
-产物：`dist/RdCenterTaskManagement-Setup-1.1.0.exe`（约 46 MB，版本由根目录 `VERSION` 同步到 Inno Setup 脚本）。安装包结构：
+产物：`dist/RdCenterTaskManagement-Setup-1.2.0.exe`（约 46 MB，版本由根目录 `VERSION` 同步到 Inno Setup 脚本）。安装包结构：
 - 自包含程序与前端页面（`dist/installer-app` 全部文件，含 `RdCenter.Api.exe` 与 `wwwroot`）；
 - `installer/install-service.ps1`（建库建账号、写生产配置、注册并启动 Windows 服务、防火墙规则、健康检查、关闭引导管理员后重启）；
 - `installer/uninstall-service.ps1`（卸载时停止并删除服务与防火墙规则）；
@@ -278,7 +279,7 @@ dotnet publish backend/src/RdCenter.Api/RdCenter.Api.csproj -c Release -r win-x6
 
 ### 10.2 安装向导（管理员交互）
 
-1. 以管理员身份双击 `RdCenterTaskManagement-Setup-1.1.0.exe`；向导：欢迎 → 安装目录（默认 `C:\Program Files\RdCenterTaskManagement`）→ MySQL 配置页 → 服务与管理员配置页 → 准备安装 → 安装完成。
+1. 以管理员身份双击 `RdCenterTaskManagement-Setup-1.2.0.exe`；向导：欢迎 → 安装目录（默认 `C:\Program Files\RdCenterTaskManagement`）→ MySQL 配置页 → 服务与管理员配置页 → 准备安装 → 安装完成。
 2. **MySQL 配置页**：主机（默认 127.0.0.1）、端口（3306）、数据库名（rd_center_tasks）、应用账号（rd_app）与应用密码（默认随机生成，可修改；不能含分号 / 引号 / 换行）、MySQL 管理员账号（root）与密码。安装脚本会执行 `CREATE DATABASE IF NOT EXISTS`、创建 / 更新应用账号并授予该库全部权限、尝试 `SET GLOBAL log_bin_trust_function_creators = 1`（创建工时触发器需要）。
 3. **服务与管理员配置页**：服务端口（默认 5080）、管理员账号（默认 admin）、管理员姓名、管理员密码（默认随机 8–72 位，请牢记）。安装后自动写入 `appsettings.Production.json`（随机 48 字节 JWT 密钥、`AutoMigrate=true`、`SeedDemoData=false`、`BootstrapAdmin` 首次创建管理员、`Attachments.UploadDirectory` 指向 `C:\ProgramData\RdCenterTaskManagement\uploads`、`Urls=http://0.0.0.0:<端口>`），并限制文件权限为 SYSTEM 只读、Administrators 完全控制。
 4. 点击安装后自动执行：停止并移除同名旧服务（升级场景）→ 复制文件 → 运行 `install-service.ps1`（**已有数据库时先强制 mysqldump 备份到 `C:\ProgramData\RdCenterTaskManagement\backups\`（失败中止），备份旧配置并尽量沿用原 JWT 密钥** → `CREATE DATABASE IF NOT EXISTS` 与账号授权（不 DROP / TRUNCATE 数据）→ 写含备份保护的 `appsettings.Production.json` → 注册自动启动服务 `RdCenterTaskManagement` 与失败自动重启策略 → 防火墙入站规则 `RdCenter Task Management` → 启动服务等待 `/api/health`（应用启动时如遇新迁移会再次自动备份后增量迁移）→ 首次启动仅空库创建管理员 → 关闭 `BootstrapAdmin.Enabled` 并重启 → 再次健康检查）→ 安装完成页可勾选“打开研发中心北辰管理系统”（浏览器访问 `http://localhost:<端口>`）。
@@ -287,7 +288,7 @@ dotnet publish backend/src/RdCenter.Api/RdCenter.Api.csproj -c Release -r win-x6
 ### 10.3 静默安装（批量部署）
 
 ```bat
-RdCenterTaskManagement-Setup-1.1.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART ^
+RdCenterTaskManagement-Setup-1.2.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART ^
   /DIR="D:\RdCenterTaskManagement" ^
   /PORT=5080 /DBHOST=127.0.0.1 /DBPORT=3306 /DBNAME=rd_center_tasks ^
   /DBUSER=rd_app /DBPASSWORD=<应用库密码> /DBROOTUSER=root /DBROOTPASSWORD=<root密码> ^
@@ -302,4 +303,4 @@ RdCenterTaskManagement-Setup-1.1.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART 
 - 配置：`<安装目录>\appsettings.Production.json`；修改后重启服务；`install.log` 记录安装步骤（不含明文密码）。
 - 升级（保留数据）：运行新版安装程序并选择相同目录与**相同的数据库名/主机/端口**（默认 `rd_center_tasks`），`PrepareToInstall` 先停止并移除旧服务；`install-service.ps1` 检测到已有数据库会先备份到 `C:\ProgramData\RdCenterTaskManagement\backups\`，再仅执行 `CREATE DATABASE IF NOT EXISTS`、账号授权与增量迁移，**不会删除任何已有成员、任务、工时、项目、会议数据与附件**；原 `appsettings.Production.json` 备份后沿用 JWT 密钥与 `Attachments.UploadDirectory`（附件目录）。演示数据仅在完全空库写入。
 - 卸载：设置 → 应用 → 研发中心北辰管理系统（或开始菜单卸载）；`[UninstallRun]` 先停止并删除服务、删除防火墙规则，再删除程序文件与生成的配置；**MySQL 数据库与数据保留，`C:\ProgramData\RdCenterTaskManagement\backups\` 备份与 `C:\ProgramData\RdCenterTaskManagement\uploads\` 附件文件保留**，如需彻底清理请 DBA 手工 `DROP DATABASE` 并自行清理这两个目录。附件文件目录不在 `mysqldump` 备份范围内，请定期单独备份 `uploads\`。
-- 未在本机实际执行安装向导的说明：本机自动化验证环境禁止执行包含提权、Windows 服务注册、防火墙规则与 PowerShell ExecutionPolicy 绕过的安装程序，因此自动验证覆盖到“安装包编译成功（1.1.0）、安装 / 卸载脚本语法通过、自包含载荷 Production 冒烟通过（含版本接口返回 1.1.0）”；完整安装与卸载流程请在测试机或本机以管理员身份双击安装包验证（详见 README 与 `installer/README-INSTALL.txt`）。
+- 未在本机实际执行安装向导的说明：本机自动化验证环境禁止执行包含提权、Windows 服务注册、防火墙规则与 PowerShell ExecutionPolicy 绕过的安装程序，因此自动验证覆盖到“安装包编译成功（1.2.0）、安装 / 卸载脚本语法通过、自包含载荷 Production 冒烟通过（含版本接口返回 1.2.0）”；完整安装与卸载流程请在测试机或本机以管理员身份双击安装包验证（详见 README 与 `installer/README-INSTALL.txt`）。

@@ -14,11 +14,12 @@ import {
   Search,
   SlidersHorizontal,
   Trash2,
+  UserCheck,
   UsersRound,
   X,
 } from 'lucide-react';
 import { downloadFile, getErrorMessage } from '../api/client';
-import { departmentsApi, meetingsApi, projectsApi } from '../api/endpoints';
+import { departmentsApi, meetingTypesApi, meetingsApi, projectsApi } from '../api/endpoints';
 import type {
   LoadGranularity,
   MeetingMinute,
@@ -45,7 +46,6 @@ import {
 } from '../lib/date';
 import { useDebouncedValue } from '../lib/hooks';
 import {
-  MEETING_TYPES,
   TODO_STATUSES,
   meetingTypeLabel,
   todoCanMaintain,
@@ -115,6 +115,12 @@ export function MeetingsPage() {
     staleTime: 300_000,
   });
   const departments = departmentsQuery.data ?? [];
+  const meetingTypesQuery = useQuery({
+    queryKey: ['meeting-types'],
+    queryFn: () => meetingTypesApi.list(),
+    staleTime: 60_000,
+  });
+  const meetingTypes = meetingTypesQuery.data ?? [];
   const sectionsQuery = useQuery({
     queryKey: ['sections', departmentId || 'all'],
     queryFn: () => departmentsApi.sections(departmentId || undefined),
@@ -352,7 +358,7 @@ export function MeetingsPage() {
       <article key={meeting.id} className="panel meeting-card">
         <header className="meeting-card-head">
           <div className="meeting-card-title-wrap">
-            <span className="meeting-type-pill">{meetingTypeLabel(meeting.meetingType)}</span>
+            <span className="meeting-type-pill">{meetingTypeLabel(meeting.meetingType, meeting.meetingTypeName)}</span>
             <h2 className="meeting-card-title">{meeting.title}</h2>
           </div>
           <div className="meeting-card-head-actions">
@@ -391,6 +397,7 @@ export function MeetingsPage() {
           <span>{meeting.departmentName}{meeting.sectionName ? ` · ${meeting.sectionName}` : ''}</span>
           {projectLabel && <span>{t('项目')}：{projectLabel}</span>}
           {meeting.location && <span><MapPin size={14} aria-hidden="true" /> {meeting.location}</span>}
+          <span><UserCheck size={14} aria-hidden="true" /> {t('主持人')}：{meeting.host}</span>
           {meeting.attendees && <span><UsersRound size={14} aria-hidden="true" /> {meeting.attendees}</span>}
           <span>{t('创建人')}：{meeting.createdByName}</span>
         </div>
@@ -507,8 +514,8 @@ export function MeetingsPage() {
           aria-label={t('按会议类型筛选')}
         >
           <option value="">{t('全部会议类型')}</option>
-          {MEETING_TYPES.map((type) => (
-            <option key={type} value={type}>{meetingTypeLabel(type)}</option>
+          {meetingTypes.map((type) => (
+            <option key={type.code} value={type.code}>{meetingTypeLabel(type.code, type.name)}</option>
           ))}
         </select>
         <select

@@ -195,6 +195,8 @@ public class MeetingMinute
     public long? ProjectId { get; set; }
     public DateOnly MeetingDate { get; set; }
     public string? Location { get; set; }
+    /// <summary>会议主持人（必填，明确每次会议的主持人）。</summary>
+    public string Host { get; set; } = string.Empty;
     /// <summary>参会人员（逗号/顿号分隔的自由文本）。</summary>
     public string? Attendees { get; set; }
     public string? Content { get; set; }
@@ -234,6 +236,21 @@ public class MeetingTodo
     public Department? Department { get; set; }
     public Section? Section { get; set; }
     public ICollection<MeetingTodoLog> Logs { get; set; } = new List<MeetingTodoLog>();
+}
+
+/// <summary>可配置的会议类型（全局配置，系统配置 → 会议类型 维护；仅启用的类型可在新建 / 编辑会议时选择）。</summary>
+public class MeetingTypeConfig
+{
+    public long Id { get; set; }
+    /// <summary>稳定编码：内置类型为 department/section/project/other，自定义类型为随机 mt_ 前缀编码。</summary>
+    public string Code { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public bool Active { get; set; } = true;
+    public int SortOrder { get; set; }
+    /// <summary>内置类型不可删除（可改名 / 停用）。</summary>
+    public bool IsSystem { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public DateTime UpdatedAt { get; set; }
 }
 
 /// <summary>附件元数据：文件本体存储于可配置的上传目录，数据库仅记录归属对象、权限与元信息。</summary>

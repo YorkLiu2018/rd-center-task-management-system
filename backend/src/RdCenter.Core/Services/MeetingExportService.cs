@@ -20,29 +20,30 @@ public static class MeetingExportService
         // 1) 会议纪要
         var ws = wb.Worksheets.Add(en ? "Meeting Minutes" : "会议纪要");
         var headers = en
-            ? new[] { "Date", "Title", "Type", "Department", "Section", "Project", "Location", "Attendees", "Created By", "Content", "Decisions", "Todos", "Open Todos" }
-            : new[] { "会议日期", "会议标题", "会议类型", "部门", "科室", "项目", "会议地点", "参会人员", "创建人", "会议内容", "决议与结论", "待办总数", "未关闭待办" };
+            ? new[] { "Date", "Title", "Type", "Department", "Section", "Project", "Location", "Host", "Attendees", "Created By", "Content", "Decisions", "Todos", "Open Todos" }
+            : new[] { "会议日期", "会议标题", "会议类型", "部门", "科室", "项目", "会议地点", "主持人", "参会人员", "创建人", "会议内容", "决议与结论", "待办总数", "未关闭待办" };
         WriteHeader(ws, headers);
         var r = 2;
         foreach (var m in meetings)
         {
             ws.Cell(r, 1).Value = m.MeetingDate.ToString("yyyy-MM-dd");
             ws.Cell(r, 2).Value = m.Title;
-            ws.Cell(r, 3).Value = TypeLabel(m.MeetingType, en);
+            ws.Cell(r, 3).Value = TypeLabel(m.MeetingType, m.MeetingTypeName, en);
             ws.Cell(r, 4).Value = m.DepartmentName;
             ws.Cell(r, 5).Value = m.SectionName ?? "";
             ws.Cell(r, 6).Value = ProjectLabel(m.CustomerName, m.ProjectCode, m.ProjectNumber);
             ws.Cell(r, 7).Value = m.Location ?? "";
-            ws.Cell(r, 8).Value = m.Attendees ?? "";
-            ws.Cell(r, 9).Value = m.CreatedByName;
-            ws.Cell(r, 10).Value = m.Content ?? "";
-            ws.Cell(r, 11).Value = m.Decisions ?? "";
-            ws.Cell(r, 12).Value = m.Todos.Count;
-            ws.Cell(r, 13).Value = m.Todos.Count(t => t.Status != "closed");
+            ws.Cell(r, 8).Value = m.Host;
+            ws.Cell(r, 9).Value = m.Attendees ?? "";
+            ws.Cell(r, 10).Value = m.CreatedByName;
+            ws.Cell(r, 11).Value = m.Content ?? "";
+            ws.Cell(r, 12).Value = m.Decisions ?? "";
+            ws.Cell(r, 13).Value = m.Todos.Count;
+            ws.Cell(r, 14).Value = m.Todos.Count(t => t.Status != "closed");
             r++;
         }
         if (r > 2) ws.Range(2, 1, r - 1, headers.Length).Style.Alignment.Vertical = XLAlignmentVerticalValues.Top;
-        StyleSheet(ws, headers.Length, new[] { 12d, 28d, 12d, 14d, 14d, 28d, 16d, 24d, 12d, 48d, 40d, 9d, 11d });
+        StyleSheet(ws, headers.Length, new[] { 12d, 28d, 12d, 14d, 14d, 28d, 16d, 14d, 24d, 12d, 48d, 40d, 9d, 11d });
 
         // 2) 待办事项
         var wsTodo = wb.Worksheets.Add(en ? "Action Items" : "待办事项");
@@ -150,13 +151,14 @@ public static class MeetingExportService
                 body.Append(MakeParagraph(heading, bold: true, sizeHalfPoints: 28, spaceBefore: 240, spaceAfter: 80));
                 var meta = new List<string>
                 {
-                    $"{ (en ? "Type" : "类型")}: {TypeLabel(m.MeetingType, en)}",
+                    $"{ (en ? "Type" : "类型")}: {TypeLabel(m.MeetingType, m.MeetingTypeName, en)}",
                     $"{ (en ? "Department" : "部门")}: {m.DepartmentName}",
                 };
                 if (!string.IsNullOrWhiteSpace(m.SectionName)) meta.Add($"{(en ? "Section" : "科室")}: {m.SectionName}");
                 var project = ProjectLabel(m.CustomerName, m.ProjectCode, m.ProjectNumber);
                 if (!string.IsNullOrWhiteSpace(project)) meta.Add($"{(en ? "Project" : "项目")}: {project}");
                 if (!string.IsNullOrWhiteSpace(m.Location)) meta.Add($"{(en ? "Location" : "地点")}: {m.Location}");
+                if (!string.IsNullOrWhiteSpace(m.Host)) meta.Add($"{(en ? "Host" : "主持人")}: {m.Host}");
                 if (!string.IsNullOrWhiteSpace(m.Attendees)) meta.Add($"{(en ? "Attendees" : "参会人员")}: {m.Attendees}");
                 meta.Add($"{(en ? "Created By" : "创建人")}: {m.CreatedByName}");
                 body.Append(MakeParagraph(string.Join("    ", meta), sizeHalfPoints: 20, spaceAfter: 60));
@@ -245,13 +247,30 @@ public static class MeetingExportService
     private static string ProjectLabel(string? customer, string? code, string? number) =>
         string.Join(" · ", new[] { customer, code, number }.Where(x => !string.IsNullOrWhiteSpace(x)));
 
-    private static string TypeLabel(string type, bool en) => type switch
+    private static string TypeLabel(string type, string? configuredName, bool en)
     {
-        "department" => en ? "Department Meeting" : "部门会议",
-        "section" => en ? "Section Meeting" : "科室会议",
-        "project" => en ? "Project Team Meeting" : "项目组会议",
-        _ => en ? "Other Meeting" : "其它会议",
-    };
+        var defaultZh = type switch
+        {
+            "department" => "部门会议",
+            "section" => "科室会议",
+            "project" => "项目组会议",
+            "other" => "其它会议",
+            _ => null,
+        };
+        if (en && defaultZh is not null && (string.IsNullOrWhiteSpace(configuredName) || configuredName == defaultZh))
+        {
+            return type switch
+            {
+                "department" => "Department Meeting",
+                "section" => "Section Meeting",
+                "project" => "Project Team Meeting",
+                _ => "Other Meeting",
+            };
+        }
+        if (!string.IsNullOrWhiteSpace(configuredName)) return configuredName;
+        if (defaultZh is not null) return defaultZh;
+        return type;
+    }
 
     private static string StatusLabel(string status, bool en) => status switch
     {
