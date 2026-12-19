@@ -1,10 +1,10 @@
 # Windows Server + IIS 部署手册
 
-本文档面向研发中心运维 / 管理员，说明如何把「研发中心北辰管理系统」（当前版本 **v1.5.0**，版本号见仓库根目录 `VERSION`）部署到 Windows Server + 已有 MySQL 8.0 环境。应用层无状态（附件文件本体存放于可配置的持久化上传目录），可横向扩展。提供三种部署方式：
+本文档面向研发中心运维 / 管理员，说明如何把「研发中心北辰管理系统」（当前版本 **v1.6.0**，版本号见仓库根目录 `VERSION`）部署到 Windows Server + 已有 MySQL 8.0 环境。应用层无状态（附件文件本体存放于可配置的持久化上传目录），可横向扩展。提供三种部署方式：
 
 - **方式一（本文第 1–9 节）**：IIS 站点托管发布包（`dist/publish`），适合已有 IIS 运维体系的服务器；
-- **方式二（第 10 节）**：**Windows 安装向导安装包**（`dist/RdCenterTaskManagement-Setup-1.5.0.exe`），双击向导一键完成数据库初始化、生产配置、Windows 自启动服务注册、防火墙规则与健康检查，内置自包含 .NET 8 运行时，无需安装 .NET 或配置 IIS。
-- **方式三（第 10.5 节）**：**局域网自包含便携部署包**（`dist/rd-center-task-management-lan-win-x64.zip`），解压后运行 `deploy.bat` 一键完成数据库初始化、生成生产配置（默认监听 `0.0.0.0:<端口>`，局域网内其他电脑可访问）并启动服务（管理员身份注册 Windows 服务并自动放行防火墙，普通权限为后台进程模式），配套 `start-server.bat` / `stop-server.bat` / `status-server.bat` 与 `deploy-config.ini` 配置化脚本。
+- **方式二（第 10 节）**：**Windows 安装向导安装包**（`dist/RdCenterTaskManagement-Setup-1.6.0.exe`），双击向导一键完成数据库初始化、生产配置、Windows 自启动服务注册、防火墙规则与健康检查；安装包内置前端、自包含 .NET 8 运行时与 MySQL 8.0 运行时，默认使用「内置 MySQL 8.0」模式，**无需预先安装 .NET、MySQL 或配置 IIS**（也可选择连接已有 MySQL）。
+- **方式三（第 10.5 节）**：**局域网自包含便携部署包**（`dist/rd-center-task-management-lan-win-x64.zip`），内置前端、自包含 .NET 8 运行时与 MySQL 8.0 运行时，解压后运行 `deploy.bat` 一键完成内置 MySQL 初始化、数据库授权、生成生产配置（默认监听 `0.0.0.0:<端口>`，局域网内其他电脑可访问）并启动服务（管理员身份注册应用与内置 MySQL 两个 Windows 服务并自动放行防火墙，普通权限为后台进程模式），配套 `start-server.bat` / `stop-server.bat` / `status-server.bat` 与 `deploy-config.ini` 配置化脚本。
 
 ## 1. 服务器前置
 
@@ -263,46 +263,53 @@ powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1
 或手动：
 
 ```bash
-# 1) 构建前端并复制到 wwwroot
+# 1) 准备内置 MySQL 8.0 最小运行时（默认取 D:\TOOLS\MySQL\MySQL Server 8.0，可用 MYSQL_SOURCE 指定）
+powershell -ExecutionPolicy Bypass -File scripts\prepare-mysql-runtime.ps1
+# 2) 构建前端并复制到 wwwroot
 cd frontend && npm run build
 cd .. && rm -rf backend/src/RdCenter.Api/wwwroot && mkdir -p backend/src/RdCenter.Api/wwwroot
 cp -r frontend/dist/. backend/src/RdCenter.Api/wwwroot/
-# 2) 自包含发布（win-x64，目标机无需安装 .NET）
+# 3) 自包含发布（win-x64，目标机无需安装 .NET）
 dotnet publish backend/src/RdCenter.Api/RdCenter.Api.csproj -c Release -r win-x64 --self-contained true -o dist/installer-app
-# 3) 复制局域网部署脚本到发布目录，并生成自包含局域网部署包
-mkdir -p dist/installer-app/deploy/scripts
+# 4) 复制内置 MySQL 运行时与局域网部署脚本到发布目录，并生成自包含局域网部署包
+mkdir -p dist/installer-app/deploy/scripts dist/installer-app/mysql
 cp deploy/*.bat deploy/deploy-config.example.ini deploy/README-LAN-DEPLOY.txt dist/installer-app/
 cp deploy/scripts/*.ps1 dist/installer-app/deploy/scripts/
+cp -r dist/mysql-runtime/. dist/installer-app/mysql/
 # 打包 dist/installer-app 全部文件为 dist/rd-center-task-management-lan-win-x64.zip（可用 Compress-Archive 或 zip）
-# 4) Inno Setup 编译（ISCC 位于 D:\TOOLS\InnoSetup6）
+# 5) Inno Setup 编译（ISCC 位于 D:\TOOLS\InnoSetup6）
 "D:\TOOLS\InnoSetup6\ISCC.exe" installer\RdCenterTaskManagement.iss
 ```
 
-产物：`dist/RdCenterTaskManagement-Setup-1.5.0.exe`（约 46.31 MB，版本由根目录 `VERSION` 同步到 Inno Setup 脚本）与 `dist/rd-center-task-management-lan-win-x64.zip`（约 53.14 MB，自包含局域网一键部署包）。安装包结构：
-- 自包含程序与前端页面（`dist/installer-app` 全部文件，含 `RdCenter.Api.exe` 与 `wwwroot`）；
-- `installer/install-service.ps1`（建库建账号、写生产配置、注册并启动 Windows 服务、防火墙规则、健康检查、关闭引导管理员后重启）；
-- `installer/uninstall-service.ps1`（卸载时停止并删除服务与防火墙规则）；
+产物：`dist/RdCenterTaskManagement-Setup-1.6.0.exe`（约 66.79 MB，版本由根目录 `VERSION` 同步到 Inno Setup 脚本）与 `dist/rd-center-task-management-lan-win-x64.zip`（约 79.28 MB，自包含局域网一键部署包）。安装包结构：
+- 自包含程序、前端页面与内置 MySQL 8.0 运行时（`dist/installer-app` 全部文件，含 `RdCenter.Api.exe`、`wwwroot` 与 `mysql` 目录：`mysqld` / `mysql` / `mysqldump` / `mysqladmin`、必要 DLL / VC 运行库、字符集与插件）；
+- `installer/install-service.ps1`（内置 MySQL 初始化、root 密码文件、建库建账号、升级前备份、写生产配置、注册并启动应用与内置 MySQL Windows 服务、防火墙规则、健康检查、关闭引导管理员后重启；并支持外部 MySQL 模式）；
+- `installer/uninstall-service.ps1`（卸载时停止并删除应用服务 RdCenterTaskManagement、内置 MySQL 服务 RdCenterMySQL 与防火墙规则，保留数据目录）；
 - `installer/README-INSTALL.txt`（安装 / 静默安装 / 运维说明）与简体中文向导语言文件；
 - 局域网部署脚本（`deploy.bat` / `start-server.bat` / `stop-server.bat` / `status-server.bat` / `deploy-config.example.ini` / `deploy/scripts/*.ps1` / `README-LAN-DEPLOY.txt`，随自包含载荷一并复制，可用于后续在已安装目录内重新配置监听地址/端口）。
 
 ### 10.2 安装向导（管理员交互）
 
-1. 以管理员身份双击 `RdCenterTaskManagement-Setup-1.5.0.exe`；向导：欢迎 → 安装目录（默认 `C:\Program Files\RdCenterTaskManagement`）→ MySQL 配置页 → 服务与管理员配置页 → 准备安装 → 安装完成。
-2. **MySQL 配置页**：主机（默认 127.0.0.1）、端口（3306）、数据库名（rd_center_tasks）、应用账号（rd_app）与应用密码（默认随机生成，可修改；不能含分号 / 引号 / 换行）、MySQL 管理员账号（root）与密码。安装脚本会执行 `CREATE DATABASE IF NOT EXISTS`、创建 / 更新应用账号并授予该库全部权限、尝试 `SET GLOBAL log_bin_trust_function_creators = 1`（创建工时触发器需要）。
-3. **服务与管理员配置页**：服务端口（默认 5080）、管理员账号（默认 admin）、管理员姓名、管理员密码（默认随机 8–72 位，请牢记）。服务默认监听 `0.0.0.0:<端口>`（所有网卡，局域网可通过 `http://<服务器局域网IP>:<端口>` 访问）；静默安装可用 `/LISTENHOST=<监听地址>` 覆盖（默认 `0.0.0.0`）。安装后自动写入 `appsettings.Production.json`（随机 48 字节 JWT 密钥、`AutoMigrate=true`、`SeedDemoData=false`、`BootstrapAdmin` 首次创建管理员、`Attachments.UploadDirectory` 指向 `C:\ProgramData\RdCenterTaskManagement\uploads`、`Urls=http://<LISTENHOST>:<端口>`），并限制文件权限为 SYSTEM 只读、Administrators 完全控制。
-4. 点击安装后自动执行：停止并移除同名旧服务（升级场景）→ 复制文件 → 运行 `install-service.ps1`（**已有数据库时先强制 mysqldump 备份到 `C:\ProgramData\RdCenterTaskManagement\backups\`（失败中止），备份旧配置并尽量沿用原 JWT 密钥** → `CREATE DATABASE IF NOT EXISTS` 与账号授权（不 DROP / TRUNCATE 数据）→ 写含备份保护的 `appsettings.Production.json` → 注册自动启动服务 `RdCenterTaskManagement` 与失败自动重启策略 → 防火墙入站规则 `RdCenter Task Management` → 启动服务等待 `/api/health`（应用启动时如遇新迁移会再次自动备份后增量迁移）→ 首次启动仅空库创建管理员 → 关闭 `BootstrapAdmin.Enabled` 并重启 → 再次健康检查）→ 安装完成页可勾选“打开研发中心北辰管理系统”（本机浏览器访问 `http://localhost:<端口>`；局域网其他电脑访问 `http://<服务器局域网IP>:<端口>`）。
-5. 若初始化或服务注册失败，向导会报错并回滚/提示查看 `<安装目录>\install.log`；修正 MySQL 连接信息或管理员权限后重新运行安装程序即可（升级不会删除现有数据库数据）。
+1. 以管理员身份双击 `RdCenterTaskManagement-Setup-1.6.0.exe`；向导：欢迎 → 安装目录（默认 `C:\Program Files\RdCenterTaskManagement`）→ **数据库部署方式** →（可选）已有 MySQL 配置页 → 服务与管理员配置页 → 准备安装 → 安装完成。
+2. **数据库部署方式页**：
+   - **内置 MySQL 8.0（默认推荐）**：安装包自带 MySQL 运行时，自动初始化并注册本机 MySQL 服务 `RdCenterMySQL`（仅监听 `127.0.0.1`），无需预先安装 MySQL，将跳过下一页的 MySQL 连接配置；
+   - **使用已有 MySQL 8.0+**：填写主机（默认 127.0.0.1）、端口（3306）、数据库名（rd_center_tasks）、应用账号（rd_app）与应用密码（默认随机生成，可修改；不能含分号 / 引号 / 换行）、MySQL 管理员账号（root）与密码。安装脚本会执行 `CREATE DATABASE IF NOT EXISTS`、创建 / 更新应用账号并授予该库全部权限、尝试 `SET GLOBAL log_bin_trust_function_creators = 1`。
+   - 升级旧部署时自动读取 `<安装目录>\deployment-mode.txt` 或旧配置默认选中原模式（旧版无标记默认外部 MySQL），并要求保持相同模式以保留数据。
+3. **服务与管理员配置页**：服务端口（默认 5080）、管理员账号（默认 admin）、管理员姓名、管理员密码（默认随机 8–72 位，请牢记）、**内置 MySQL 端口（默认 3307，仅监听 127.0.0.1）**。服务默认监听 `0.0.0.0:<端口>`（所有网卡，局域网可通过 `http://<服务器局域网IP>:<端口>` 访问）；静默安装可用 `/LISTENHOST=`、`/DBMODE=embedded|external`、`/MYSQLPORT=` 等覆盖。安装后自动写入 `appsettings.Production.json`（随机 48 字节 JWT 密钥、`AutoMigrate=true`、`SeedDemoData=false`、`BootstrapAdmin` 首次创建管理员、`Attachments.UploadDirectory` 指向 `C:\ProgramData\RdCenterTaskManagement\uploads`、`Database.MysqldumpPath` 指向内置 mysqldump、`Urls=http://<LISTENHOST>:<端口>`），并限制文件权限为 SYSTEM 只读、Administrators 完全控制。
+4. 点击安装后自动执行：停止并移除旧应用服务、停止内置 MySQL 服务（升级场景）→ 复制文件（含 `mysql` 运行时）→ 运行 `install-service.ps1`：内置模式首次初始化数据目录（`C:\ProgramData\RdCenterTaskManagement\mysql-data\`，约 10–30 秒）并生成随机 root 密码保存到 `mysql-root-password.txt` → 启动内置 MySQL 服务 → **已有数据库时先强制 mysqldump 备份到 `C:\ProgramData\RdCenterTaskManagement\backups\`（失败中止），备份旧配置并尽量沿用原 JWT 密钥与附件目录** → `CREATE DATABASE IF NOT EXISTS` 与账号授权（不 DROP / TRUNCATE 数据）→ 写含备份保护的 `appsettings.Production.json` 与 `deployment-mode.txt` → 注册自动启动服务 `RdCenterTaskManagement` 与失败自动重启策略 → 防火墙入站规则 `RdCenter Task Management` → 启动服务等待 `/api/health`（应用启动时如遇新迁移会再次自动备份后增量迁移）→ 首次启动仅空库创建管理员 → 关闭 `BootstrapAdmin.Enabled` 并重启 → 再次健康检查）→ 安装完成页显示本机与局域网访问地址，可勾选“打开研发中心北辰管理系统”（本机浏览器访问 `http://localhost:<端口>`；局域网其他电脑访问 `http://<服务器局域网IP>:<端口>`）。
+5. 安装阶段健康检查改用无系统代理的轻量 `HttpWebRequest`（2.5 秒超时）并带进度提示，避免在部分电脑上因代理/IE 初始化导致长时间无响应；若初始化或服务注册失败，向导会报错并提示查看 `<安装目录>\install.log` 与内置 MySQL 日志；修正端口或权限后重新运行安装程序即可（升级不会删除现有数据）。
 
 ### 10.3 静默安装（批量部署）
 
 ```bat
-RdCenterTaskManagement-Setup-1.5.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART ^
+RdCenterTaskManagement-Setup-1.6.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART ^
   /DIR="D:\RdCenterTaskManagement" ^
-  /PORT=5080 /LISTENHOST=0.0.0.0 /DBHOST=127.0.0.1 /DBPORT=3306 /DBNAME=rd_center_tasks ^
-  /DBUSER=rd_app /DBPASSWORD=<应用库密码> /DBROOTUSER=root /DBROOTPASSWORD=<root密码> ^
+  /PORT=5080 /LISTENHOST=0.0.0.0 /DBMODE=embedded /MYSQLPORT=3307 ^
   /ADMINUSER=admin /ADMINNAME=Administrator /ADMINPASSWORD=<管理员密码>
 ```
 
+使用已有 MySQL 时改传 `/DBMODE=external` 并追加：
+`/DBHOST=127.0.0.1 /DBPORT=3306 /DBNAME=rd_center_tasks /DBUSER=rd_app /DBPASSWORD=<应用库密码> /DBROOTUSER=root /DBROOTPASSWORD=<root密码>`。
 参数会覆盖向导默认值；静默安装仍会执行数据库初始化、Windows 服务注册、防火墙与健康检查，需管理员权限。
 
 ### 10.4 运维、升级与卸载
@@ -310,22 +317,22 @@ RdCenterTaskManagement-Setup-1.5.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART 
 - 服务：`sc query RdCenterTaskManagement` / `sc stop RdCenterTaskManagement` / `sc start RdCenterTaskManagement`；服务显示名 `RdCenter Task Management System`，启动类型自动，失败按 5s / 10s / 30s 重启。
 - 配置：`<安装目录>\appsettings.Production.json`；修改后重启服务；`install.log` 记录安装步骤（不含明文密码）。
 - 升级（保留数据）：运行新版安装程序并选择相同目录与**相同的数据库名/主机/端口**（默认 `rd_center_tasks`），`PrepareToInstall` 先停止并移除旧服务；`install-service.ps1` 检测到已有数据库会先备份到 `C:\ProgramData\RdCenterTaskManagement\backups\`，再仅执行 `CREATE DATABASE IF NOT EXISTS`、账号授权与增量迁移，**不会删除任何已有成员、任务、工时、项目、会议数据与附件**；原 `appsettings.Production.json` 备份后沿用 JWT 密钥与 `Attachments.UploadDirectory`（附件目录）。演示数据仅在完全空库写入。
-- 版本说明：v1.5.0 新增局域网部署支持（服务默认监听 `0.0.0.0`，监听地址 / 端口可通过部署配置与 `/LISTENHOST=` 配置化；安装包附带局域网一键部署脚本），并保留 v1.4.0 的任务管理与会议纪要「报表视图」；本轮无数据库结构变更与新增迁移，升级安装后既有数据保持原样。
-- 卸载：设置 → 应用 → 研发中心北辰管理系统（或开始菜单卸载）；`[UninstallRun]` 先停止并删除服务、删除防火墙规则，再删除程序文件与生成的配置；**MySQL 数据库与数据保留，`C:\ProgramData\RdCenterTaskManagement\backups\` 备份与 `C:\ProgramData\RdCenterTaskManagement\uploads\` 附件文件保留**，如需彻底清理请 DBA 手工 `DROP DATABASE` 并自行清理这两个目录。附件文件目录不在 `mysqldump` 备份范围内，请定期单独备份 `uploads\`。
-- 未在本机实际执行安装向导的说明：本机自动化验证环境禁止执行包含提权、Windows 服务注册、防火墙规则与 PowerShell ExecutionPolicy 绕过的安装程序，因此自动验证覆盖到“安装包编译成功（1.5.0）、安装 / 卸载脚本与局域网部署脚本通过 PowerShell 语法解析、自包含载荷 Production 冒烟通过（版本 1.5.0）、自包含局域网部署包以普通权限后台进程模式在独立临时库上完成一键部署与 `0.0.0.0` 监听 / 局域网 IP 访问 / 启停 / 端口修改 / 升级备份验证”；完整安装向导、Windows 服务注册与防火墙自动放行流程请在测试机或本机以管理员身份双击安装包或右键以管理员身份运行 `deploy.bat` 验证（详见 README、`installer/README-INSTALL.txt` 与 `deploy/README-LAN-DEPLOY.txt`）。
+- 版本说明：v1.6.0 安装包内置 MySQL 8.0 运行时并默认使用「内置 MySQL 8.0」一键部署（同时保留外部 MySQL 模式与 v1.5.0 局域网监听 / 部署脚本能力）；修复健康检查在部分电脑上因代理 / 超时导致安装长时间无响应的问题；本轮无数据库结构变更与新增迁移，升级安装后既有数据保持原样。内置 MySQL 数据目录 `C:\ProgramData\RdCenterTaskManagement\mysql-data\` 在升级与卸载时均保留，服务名为 `RdCenterMySQL`。
+- 卸载：设置 → 应用 → 研发中心北辰管理系统（或开始菜单卸载）；`[UninstallRun]` 先停止并删除应用服务 `RdCenterTaskManagement`、内置 MySQL 服务 `RdCenterMySQL` 与防火墙规则，再删除程序文件与生成的配置；**数据库数据保留（外部 MySQL 数据或内置 MySQL 的 `C:\ProgramData\RdCenterTaskManagement\mysql-data\`），`C:\ProgramData\RdCenterTaskManagement\backups\` 备份与 `C:\ProgramData\RdCenterTaskManagement\uploads\` 附件文件保留**，如需彻底清理请手动删除对应数据目录或 `DROP DATABASE`。附件文件目录不在 `mysqldump` 备份范围内，请定期单独备份 `uploads\`。
+- 未在本机实际执行安装向导的说明：本机自动化验证环境禁止执行包含提权、Windows 服务注册、防火墙规则与 PowerShell ExecutionPolicy 绕过的安装程序，因此自动验证覆盖到“安装包编译成功（1.6.0，含内置 MySQL 运行时）、安装 / 卸载脚本与局域网部署脚本通过 PowerShell 语法解析、自包含局域网部署包（含内置 MySQL）以普通权限后台进程模式完成首次初始化部署 / `0.0.0.0` 监听 / 局域网 IP 访问 / 启停 / 端口修改 / 升级前数据库备份与数据保留验证 / 外部 MySQL 兼容与模式切换守卫验证”；完整安装向导、Windows 服务注册与防火墙自动放行流程请在测试机或本机以管理员身份双击安装包或右键以管理员身份运行 `deploy.bat` 验证（详见 README、`installer/README-INSTALL.txt` 与 `deploy/README-LAN-DEPLOY.txt`）。
 
-### 10.5 局域网自包含便携部署包（无需安装向导 / 无需 .NET）
+### 10.5 局域网自包含便携部署包（无需安装向导 / 无需预先安装 .NET 或 MySQL）
 
-`dist/rd-center-task-management-lan-win-x64.zip` 是包含自包含 .NET 8 运行时、前端页面与局域网部署脚本的便携包，适合部署到局域网内任意 Windows 电脑或服务器：
-1. 解压到目标机器目录（例如 `D:\RdCenterTaskManagement`，建议路径不含空格和中文）。
-2. 右键 `deploy.bat` 选择「以管理员身份运行」（推荐：自动注册开机自启 Windows 服务 `RdCenterTaskManagement` 并添加防火墙入站规则；普通双击则无需管理员权限，以隐藏后台进程方式运行）。
-3. 首次运行自动创建 `deploy-config.ini` 并进入交互式配置（直接回车使用默认值）：`LISTEN_HOST=0.0.0.0`、`LISTEN_PORT=5080`、MySQL 应用账号密码、MySQL 管理员密码；`ADMIN_PASSWORD` 留空会自动生成初始管理员密码并在部署结束时显示。
-4. 部署脚本自动执行：连接并校验 MySQL（已有表时先 `mysqldump` 备份到 `backups\`，失败中止）→ `CREATE DATABASE IF NOT EXISTS` 与账号授权 → 写入 `appsettings.Production.json`（`Urls=http://LISTEN_HOST:LISTEN_PORT`，生成随机 JWT 密钥；重复部署保留原 JWT 密钥、附件目录与既有管理员）→ 启动服务并等待 `/api/health` → 首次创建管理员后关闭引导配置并重启 → 输出本机与局域网访问地址（如 `http://192.168.1.100:5080`）。
+`dist/rd-center-task-management-lan-win-x64.zip` 是包含前端页面、自包含 .NET 8 运行时、MySQL 8.0 运行时与局域网部署脚本的完整便携包，适合部署到局域网内任意 Windows 电脑或服务器：
+1. 解压到目标机器目录（例如 `D:\RdCenterTaskManagement`）。
+2. 右键 `deploy.bat` 选择「以管理员身份运行」（推荐：自动注册开机自启 Windows 服务 `RdCenterTaskManagement` 与内置 MySQL 服务 `RdCenterMySQL` 并添加防火墙入站规则；普通双击则无需管理员权限，以隐藏后台进程方式运行）。
+3. 首次运行自动创建 `deploy-config.ini` 并进入交互式配置（直接回车使用默认值）：`DB_MODE=embedded`（内置 MySQL）、`LISTEN_HOST=0.0.0.0`、`LISTEN_PORT=5080`、`MYSQL_PORT=3307`；`ADMIN_PASSWORD` 留空会自动生成初始管理员密码并在部署结束时显示。使用已有 MySQL 时设置 `DB_MODE=external` 并填写 `DB_HOST/DB_PORT/DB_PASSWORD/DB_ROOT_USER/DB_ROOT_PASSWORD`。
+4. 部署脚本自动执行（内置 MySQL 模式）：首次在 `mysql-data\` 初始化内置 MySQL 数据目录并启动（Windows 服务或后台进程），生成随机 root 密码保存到 `mysql-root-password.txt`；检测已有数据库时先用内置 mysqldump 备份到 `backups\`（失败中止）→ `CREATE DATABASE IF NOT EXISTS` 与随机密码应用账号授权 → 写入 `appsettings.Production.json`（`Urls=http://LISTEN_HOST:LISTEN_PORT`、`Database:MysqldumpPath` 指向内置 mysqldump，生成随机 JWT 密钥；重复部署保留原 JWT 密钥、附件目录与既有管理员）→ 启动应用并等待 `/api/health` → 首次创建管理员后关闭引导配置并重启 → 输出本机与局域网访问地址（如 `http://192.168.1.100:5080`）。
 5. 配置化与运维：
-   - `deploy-config.ini` 可配置 `LISTEN_HOST`（默认 `0.0.0.0`）、`LISTEN_PORT`（默认 `5080`）、`DB_*`、`ADMIN_*`、`DEPLOY_MODE`（`auto` / `service` / `process`）、`MYSQL_EXE`；
-   - `start-server.bat`：启动服务（后台进程模式通过 `--urls` 使用当前配置的监听地址/端口，修改端口后停止再启动即生效；Windows 服务模式通过重新运行 `deploy.bat` 更新配置）；
-   - `stop-server.bat`：停止本系统服务（不会停止 MySQL）；
-   - `status-server.bat`：显示运行模式、监听地址、局域网访问地址、健康检查与版本号；
+   - `deploy-config.ini` 可配置 `DB_MODE`（`embedded` 默认 / `external`）、`MYSQL_PORT`（内置 MySQL 端口，默认 3307，仅监听 127.0.0.1）、`LISTEN_HOST`（默认 `0.0.0.0`）、`LISTEN_PORT`（默认 `5080`）、`DB_*`（外部模式）、`ADMIN_*`、`DEPLOY_MODE`（`auto` / `service` / `process`）、`MYSQL_EXE`；
+   - `start-server.bat`：启动服务（内置 MySQL 模式下先启动内置 MySQL 再启动应用；后台进程模式通过 `--urls` 使用当前配置的监听地址/端口，修改端口后停止再启动即生效；Windows 服务模式通过重新运行 `deploy.bat` 更新配置）；
+   - `stop-server.bat`：停止本系统服务（先停应用再安全关闭内置 MySQL；不会停止外部 MySQL）；
+   - `status-server.bat`：显示运行模式、监听地址、内置 MySQL 状态、局域网访问地址、健康检查与版本号；
    - 静默部署：`deploy.bat --silent --no-pause`；详细说明与常见问题见随包 `README-LAN-DEPLOY.txt`。
 6. 局域网访问与防火墙：默认监听 `0.0.0.0:<端口>`；管理员身份运行脚本时会自动放行 Windows 防火墙对应 TCP 端口；普通权限运行时若其他电脑无法访问，需以管理员身份执行 `netsh advfirewall firewall add rule name="RdCenter Task Management" dir=in action=allow protocol=TCP localport=5080`（端口按实际修改）。
 7. 升级：停止服务 → 将新版本压缩包解压覆盖到原目录（保留 `deploy-config.ini`、`appsettings.Production.json`、`uploads\`、`backups\`）→ 再次运行 `deploy.bat`（自动数据库备份 + 增量迁移，既有数据保留）。

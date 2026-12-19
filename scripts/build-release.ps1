@@ -9,7 +9,7 @@ $wwwroot = Join-Path $apiDir 'wwwroot'
 $publishDir = Join-Path $root 'dist\publish'
 $zipPath = Join-Path $root 'dist\rd-center-task-management.zip'
 
-Write-Host '[1/5] 构建前端（tsc + vite build）...'
+Write-Host '[1/6] 构建前端（tsc + vite build）...'
 Push-Location $frontend
 try {
     if (-not $SkipNpmInstall) {
@@ -25,12 +25,12 @@ finally {
     Pop-Location
 }
 
-Write-Host '[2/5] 复制前端产物到 API wwwroot ...'
+Write-Host '[2/6] 复制前端产物到 API wwwroot ...'
 if (Test-Path $wwwroot) { Remove-Item $wwwroot -Recurse -Force }
 New-Item -ItemType Directory -Path $wwwroot -Force | Out-Null
 Copy-Item -Path (Join-Path $frontend 'dist\*') -Destination $wwwroot -Recurse -Force
 
-Write-Host '[3/5] 发布 ASP.NET Core 后端（Release，框架依赖）...'
+Write-Host '[3/6] 发布 ASP.NET Core 后端（Release，框架依赖）...'
 if (Test-Path $publishDir) { Remove-Item $publishDir -Recurse -Force }
 New-Item -ItemType Directory -Path $publishDir -Force | Out-Null
 dotnet publish $apiProject -c Release -o $publishDir --nologo
@@ -54,7 +54,15 @@ if (-not (Test-Path $webConfig)) {
 '@ | Set-Content -Path $webConfig -Encoding UTF8
 }
 
-Write-Host '[4/5] 复制局域网部署脚本（deploy.bat / start-server.bat / stop-server.bat / status-server.bat）...'
+Write-Host '[4/6] 准备内置 MySQL 8.0 运行时并复制到发布目录...'
+& (Join-Path $PSScriptRoot 'prepare-mysql-runtime.ps1')
+$mysqlRuntime = Join-Path $root 'dist\mysql-runtime'
+$mysqlDest = Join-Path $publishDir 'mysql'
+if (Test-Path -LiteralPath $mysqlDest) { Remove-Item -LiteralPath $mysqlDest -Recurse -Force }
+New-Item -ItemType Directory -Path $mysqlDest -Force | Out-Null
+Copy-Item -Path (Join-Path $mysqlRuntime '*') -Destination $mysqlDest -Recurse -Force
+
+Write-Host '[5/6] 复制局域网部署脚本（deploy.bat / start-server.bat / stop-server.bat / status-server.bat）...'
 $deployRoot = Join-Path $root 'deploy'
 $deployScriptsDest = Join-Path $publishDir 'deploy\scripts'
 New-Item -ItemType Directory -Path $deployScriptsDest -Force | Out-Null
@@ -63,7 +71,7 @@ Copy-Item -Path (Join-Path $deployRoot 'deploy-config.example.ini') -Destination
 Copy-Item -Path (Join-Path $deployRoot 'README-LAN-DEPLOY.txt') -Destination $publishDir -Force
 Copy-Item -Path (Join-Path $deployRoot 'scripts\*.ps1') -Destination $deployScriptsDest -Force
 
-Write-Host '[5/5] 打包 zip ...'
+Write-Host '[6/6] 打包 zip ...'
 New-Item -ItemType Directory -Path (Join-Path $root 'dist') -Force | Out-Null
 if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
 Compress-Archive -Path (Join-Path $publishDir '*') -DestinationPath $zipPath -Force

@@ -2,14 +2,14 @@
 # Usage: powershell -File scripts\build-installer.ps1
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$isccCandidates = @(
+$isccCandidates = @(@(
     $env:ISCC_EXE,
     'D:\TOOLS\InnoSetup6\ISCC.exe',
     'D:\TOOLS\InnoSetup\ISCC.exe',
     'D:\TOOLS\InnoSetup-6.7.4\ISCC.exe',
     'C:\Program Files (x86)\Inno Setup 6\ISCC.exe',
     'C:\Program Files\Inno Setup 6\ISCC.exe'
-) | Where-Object { $_ -and (Test-Path -LiteralPath $_) }
+) | Where-Object { $_ -and (Test-Path -LiteralPath $_) })
 if (-not $isccCandidates -or $isccCandidates.Count -eq 0) {
     throw 'ISCC.exe (Inno Setup compiler) was not found. Install Inno Setup 6 and set ISCC_EXE or install it to D:\TOOLS\InnoSetup6.'
 }
@@ -29,26 +29,34 @@ if ($issUpdated -ne $issText) {
 
 Push-Location $root
 try {
-    Write-Host '[1/5] Building frontend...'
+    Write-Host '[1/6] Building frontend...'
     Push-Location (Join-Path $root 'frontend')
     try {
         npm run build
         if ($LASTEXITCODE -ne 0) { throw "Frontend build failed with exit code $LASTEXITCODE" }
     } finally { Pop-Location }
 
-    Write-Host '[2/5] Copying frontend dist to API wwwroot...'
+    Write-Host '[2/6] Copying frontend dist to API wwwroot...'
     $wwwroot = Join-Path $root 'backend\src\RdCenter.Api\wwwroot'
     if (Test-Path -LiteralPath $wwwroot) { Remove-Item -LiteralPath $wwwroot -Recurse -Force }
     New-Item -ItemType Directory -Path $wwwroot | Out-Null
     Copy-Item -Path (Join-Path $root 'frontend\dist\*') -Destination $wwwroot -Recurse -Force
 
-    Write-Host '[3/5] Publishing self-contained Windows payload...'
+    Write-Host '[3/6] Publishing self-contained Windows payload...'
     $payload = Join-Path $root 'dist\installer-app'
     if (Test-Path -LiteralPath $payload) { Remove-Item -LiteralPath $payload -Recurse -Force }
     dotnet publish (Join-Path $root 'backend\src\RdCenter.Api\RdCenter.Api.csproj') -c Release -r win-x64 --self-contained true -o $payload --nologo
     if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed with exit code $LASTEXITCODE" }
 
-    Write-Host '[4/5] Copying LAN deployment kit and building self-contained LAN zip...'
+    Write-Host '[4/6] Preparing bundled MySQL 8.0 runtime...'
+    & (Join-Path $PSScriptRoot 'prepare-mysql-runtime.ps1')
+    $mysqlRuntime = Join-Path $root 'dist\mysql-runtime'
+    $mysqlDest = Join-Path $payload 'mysql'
+    if (Test-Path -LiteralPath $mysqlDest) { Remove-Item -LiteralPath $mysqlDest -Recurse -Force }
+    New-Item -ItemType Directory -Path $mysqlDest -Force | Out-Null
+    Copy-Item -Path (Join-Path $mysqlRuntime '*') -Destination $mysqlDest -Recurse -Force
+
+    Write-Host '[5/6] Copying LAN deployment kit and building self-contained LAN zip...'
     $deployRoot = Join-Path $root 'deploy'
     $deployScriptsDest = Join-Path $payload 'deploy\scripts'
     New-Item -ItemType Directory -Path $deployScriptsDest -Force | Out-Null
@@ -60,7 +68,7 @@ try {
     if (Test-Path -LiteralPath $lanZip) { Remove-Item -LiteralPath $lanZip -Force }
     Compress-Archive -Path (Join-Path $payload '*') -DestinationPath $lanZip -Force
 
-    Write-Host '[5/5] Compiling installer with Inno Setup...'
+    Write-Host '[6/6] Compiling installer with Inno Setup...'
     & $iscc (Join-Path $root 'installer\RdCenterTaskManagement.iss')
     if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
     Write-Host "LAN package built: dist\rd-center-task-management-lan-win-x64.zip"

@@ -2,7 +2,7 @@
 
 > 本文件是系统“维护入口”：记录每一层在哪里、数据如何流动、哪些口径不能改错、验证命令与常见变更步骤。按模块定位代码后，修改前先读对应“不变量”与“Playbook”。
 >
-> 当前版本 **v1.5.0**（仓库根目录 `VERSION` 单一来源，前端构建注入并展示在「联系我们 → 关于本系统」，后端 `/api/system/contact` 与 Windows 安装包 / GitHub Release 同步）。第十轮增量见文末 §20：服务默认监听 `0.0.0.0` 且监听地址/端口可在部署脚本配置化，新增局域网一键部署脚本与自包含便携部署包（`deploy/`）。第九轮增量见 §19，第八轮见 §18，第七轮见 §17，第六轮见 §16。
+> 当前版本 **v1.6.0**（仓库根目录 `VERSION` 单一来源，前端构建注入并展示在「联系我们 → 关于本系统」，后端 `/api/system/contact` 与 Windows 安装包 / GitHub Release 同步）。第十一轮增量见文末 §21：安装包与局域网部署包内置 MySQL 8.0 运行时（默认一键部署内置 MySQL，无需预先安装 MySQL / .NET），修复安装过程健康检查在部分电脑上长时间无响应的问题。第十轮增量见 §20，第九轮见 §19，第八轮见 §18，第七轮见 §17，第六轮见 §16。
 
 > 第二轮增量已合并进本图：系统更名「研发中心北辰管理系统」、科室与系统配置、管理员修改/复位密码、敏捷看板个人趋势与粘性标题、任务高级/模糊查询、工时模糊查询、系统报表与 Excel/PDF 导出、联系我们、三套皮肤与中英文切换。
 
@@ -122,20 +122,21 @@ frontend/
   e2e/smoke.mjs                        前三轮端到端冒烟
   e2e/round4.mjs                       第四轮端到端冒烟（会议纪要 / 待办看板 / 批量操作 / 高级查询 / Word 导出）
   e2e/round9.mjs                       第九轮端到端验收（任务管理 / 会议纪要报表视图与高级查询联动）
+  mysql/                               构建后随包分发的内置 MySQL 8.0 运行时（installer-app/mysql 与 publish/mysql，构建产物不入库）
 installer/
-  RdCenterTaskManagement.iss           Inno Setup 安装向导脚本（中文界面、数据库/服务/管理员配置页、服务前停旧进程）
-  install-service.ps1                  安装后自动建库建账号、写 appsettings.Production.json、注册并启动 Windows 服务
-  uninstall-service.ps1                卸载：停止并删除 Windows 服务与防火墙规则
+  RdCenterTaskManagement.iss           Inno Setup 安装向导脚本（中文界面、数据库部署方式：内置 MySQL / 已有 MySQL、服务/管理员配置页、服务前停旧进程）
+  install-service.ps1                  安装后自动初始化内置 MySQL / 外部 MySQL、建库建账号、写 appsettings.Production.json、注册并启动 Windows 服务
+  uninstall-service.ps1                卸载：停止并删除应用与内置 MySQL Windows 服务与防火墙规则（保留数据）
   ChineseSimplified.isl                安装向导简体中文语言文件
   README-INSTALL.txt                   安装 / 静默安装 / 运维说明（随包复制）
 deploy/
   deploy.bat / start-server.bat / stop-server.bat / status-server.bat  局域网一键部署与启停脚本
-  deploy-config.example.ini            部署配置模板（LISTEN_HOST=0.0.0.0 / LISTEN_PORT / MySQL / ADMIN / DEPLOY_MODE）
-  scripts/deploy-portable.ps1          一键部署核心（建库授权、升级前备份、生产配置、服务/进程启动）
-  scripts/server-control.ps1           启动 / 停止 / 状态与局域网访问地址输出
+  deploy-config.example.ini            部署配置模板（DB_MODE=embedded / external、MYSQL_PORT、LISTEN_HOST=0.0.0.0 / LISTEN_PORT / MySQL / ADMIN / DEPLOY_MODE）
+  scripts/deploy-portable.ps1          一键部署核心（内置 MySQL 初始化/启动、建库授权、升级前备份、生产配置、服务/进程启动）
+  scripts/server-control.ps1           启动 / 停止 / 状态（含内置 MySQL）与局域网访问地址输出
   README-LAN-DEPLOY.txt                局域网部署与运维说明（随自包含部署包复制到包根目录）
 docs/                                  DEVELOPMENT_MAP.md、DEPLOYMENT.md、screenshots/
-scripts/                               reset-demo-data.sql（含 sections/system_settings）、verify.ps1、build-release.ps1 等
+scripts/                               reset-demo-data.sql、verify.ps1、build-release.ps1、build-installer.ps1、prepare-mysql-runtime.ps1 等
 ```
 
 ## 4. 配置项清单
@@ -666,7 +667,7 @@ Provider 顺序：`QueryClientProvider > PreferencesProvider > ToastProvider > A
 ### 10.4 验证命令速查
 
 - 端到端（另需 API:5080 Development + Vite:5173 + 干净演示库）：`cd frontend && node e2e/smoke.mjs`、`node e2e/round4.mjs`
-- 构建安装包与局域网自包含部署包：`powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1`（或手动 `dotnet publish -c Release -r win-x64 --self-contained true -o dist/installer-app` → 复制 `deploy/*` 到 `dist/installer-app` → 压缩为 `dist/rd-center-task-management-lan-win-x64.zip` → `D:\TOOLS\InnoSetup6\ISCC.exe installer\RdCenterTaskManagement.iss`）；构建便携发布包用 `scripts\build-release.ps1`（会把部署脚本复制到 `dist/publish` 并打入 zip）
+- 构建安装包与局域网自包含部署包：`powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1`（内部依次执行 `scripts\prepare-mysql-runtime.ps1`、前端构建、自包含发布到 `dist/installer-app`、复制 `deploy/*` 与 `dist/mysql-runtime` 到 `dist/installer-app`、压缩为 `dist/rd-center-task-management-lan-win-x64.zip`、`D:\TOOLS\InnoSetup6\ISCC.exe installer\RdCenterTaskManagement.iss`）；构建便携发布包用 `scripts\build-release.ps1`（会准备 MySQL 运行时、复制部署脚本到 `dist/publish` 并打入 zip）
 - 安全说明：安装脚本需要管理员权限创建 Windows 服务、防火墙规则与数据库账号；自动化环境应避免静默执行提权安装，改为管理员交互运行或使用测试机验证。
 
 
@@ -767,7 +768,7 @@ cd backend && dotnet publish src/RdCenter.Api/RdCenter.Api.csproj -c Release -o 
 ### 11.15 构建 Windows 安装包
 
 - 修改安装逻辑：`installer/install-service.ps1`（建库账号 / 配置 / 服务 / 防火墙 / 健康检查）与 `installer/RdCenterTaskManagement.iss`（向导页、参数解析、JSON 配置、停旧服务、卸载脚本）；修改后先做 PowerShell 语法解析再 `ISCC` 编译。
-- 安装包内载荷为自包含 win-x64 发布（`dist/installer-app`），修改后端或前端或 `deploy/` 下部署脚本后必须重新执行 `scripts\build-installer.ps1` 再分发；`scripts\build-installer.ps1` 会把 `deploy/*` 复制到载荷并同时生成局域网自包含部署包 `dist/rd-center-task-management-lan-win-x64.zip`。
+- 安装包内载荷为自包含 win-x64 发布（`dist/installer-app`，含 `mysql/` 内置 MySQL 运行时），修改后端、前端、`deploy/` 下部署脚本或 MySQL 运行时清单后必须重新执行 `scripts\build-installer.ps1` 再分发；`scripts\build-installer.ps1` 会把 `deploy/*` 与 `dist/mysql-runtime` 复制到载荷并同时生成局域网自包含部署包 `dist/rd-center-task-management-lan-win-x64.zip`。`prepare-mysql-runtime.ps1` 只复制运行时所需文件（`mysqld.exe` / `mysql.exe` / `mysqldump.exe` / `mysqladmin.exe`、`libcrypto/libssl/libprotobuf-lite/libmecab`、VC 运行库、`share/charsets`、`share/english/errmsg.sys`、`lib/plugin` 与 `LICENSE`）；若升级本机 MySQL 来源目录需相应调整该脚本文件清单。
 - 修改监听地址逻辑时：`appsettings.json` 的 `Urls` 是默认值，进程模式 `server-control.ps1` 通过命令行 `--urls` 覆盖（优先级最高，确保修改 `deploy-config.ini` 端口重启即生效）；Windows 服务模式通过 `deploy.bat` / 安装脚本重写 `appsettings.Production.json` 的 `Urls`。健康检查统一使用 `127.0.0.1`（绑定 `0.0.0.0` 时避免 localhost 解析到 IPv6 失败）。
 - 勿在自动化环境中未经确认地静默执行安装程序或管理员部署（会注册自启动服务、写防火墙、创建数据库账号）；普通权限 `DEPLOY_MODE=process` 可在自动化环境安全验证部署脚本（只管理 PID 文件中的 `RdCenter.Api*` 进程，不触碰 MySQL 服务）。
 
@@ -803,6 +804,7 @@ cd backend && dotnet publish src/RdCenter.Api/RdCenter.Api.csproj -c Release -o 
 | 会议纪要导出 | Excel 使用 ClosedXML（4 表），Word 使用 OpenXML 手工构建 .docx（不引入额外文档库） | ClosedXML 已依赖 OpenXML；满足 Excel 与 Word 双格式且无新增原生依赖 |
 | Windows 安装包 | Inno Setup + 自包含 win-x64 + PowerShell 初始化脚本 + Windows 服务宿主 | 目标服务器无需安装 .NET；向导收集 MySQL / 管理员 / 端口后一键完成建库、服务、防火墙与健康检查，支持静默参数（含 `/LISTENHOST=`） |
 | 局域网监听与部署脚本 | 默认 `Urls=http://0.0.0.0:5080`；`deploy-config.ini` + `deploy/scripts/*.ps1` 可配置化；管理员注册 Windows 服务，普通权限使用后台进程 + `--urls` | 满足局域网内其他电脑访问；默认监听所有网卡、健康检查用 127.0.0.1；端口/监听地址可配置且进程模式重启即时生效；无管理员权限也能一键部署 |
+| 内置 MySQL 一键部署 | 安装包 / 局域网自包含包内置 MySQL 8.0 最小运行时（约 87 MB），默认 `DB_MODE=embedded`；内置 MySQL 仅监听 `127.0.0.1:3307`，安装包注册 Windows 服务 `RdCenterMySQL`，数据在 `ProgramData\RdCenterTaskManagement\mysql-data`（便携包 `mysql-data\`），root 密码保存到受保护文件；应用升级前用内置 mysqldump 备份；通过 `deployment-mode.txt` 阻止误切数据库模式 | 目标电脑无需预先安装 MySQL 或 .NET，真正一键部署；数据目录升级/卸载保留；健康检查与 MySQL 进程操作均有超时控制，避免安装卡死 |
 | 升级数据保护 | 迁移前自动 mysqldump 备份（默认备份失败即中止）+ 种子仅空库写入 + 安装包升级强制备份并保留 JWT + 本地升级脚本前后行数校验 + reset 脚本非演示数据守卫 | 用户需持续迭代版本；必须保证上一版本成员、任务、工时、项目、会议等数据在升级后完整继承与展示 |
 
 ## 13. 已知边界、技术债与后续路线
@@ -971,3 +973,30 @@ cd backend && dotnet publish src/RdCenter.Api/RdCenter.Api.csproj -c Release -o 
 - 局域网自包含部署包验证：从最终 `dist/rd-center-task-management-lan-win-x64.zip` 解压至临时目录，以独立临时库 `rd_center_tasks_e2e_r10`、`DEPLOY_MODE=process`、`LISTEN_HOST=0.0.0.0`、`LISTEN_PORT=5084` 执行 `deploy-portable.ps1 -NonInteractive`：自动建库授权与迁移、首次创建管理员后关闭引导配置并重启；`Get-NetTCPConnection` 确认监听 `0.0.0.0:5084`；通过本机局域网 IP `http://192.168.1.212:5084` 访问 `/api/health` 200、首页 200、`/api/system/contact` 返回 `1.5.0`、管理员登录成功；`server-control.ps1 status` 显示监听地址 / 局域网地址 / 版本，`stop` 后健康检查关闭；将 `deploy-config.ini` 中 `LISTEN_PORT` 改为 `5085` 后不改生产 JSON 直接 `start` 即监听 `0.0.0.0:5085` 且局域网访问 200（验证 `--urls` 覆盖生效）；再次运行部署脚本（升级路径）自动生成数据库备份与旧配置备份、`Jwt.Secret` 哈希前后一致（`e938ebfc31bb`）、管理员登录仍有效；验证后已停止临时进程并删除临时库、临时目录。未以管理员身份运行 Windows 服务 / 防火墙规则注册。
 - 本地开发系统：重建 `dist/publish` 后用 `start-system.bat --no-browser` 启动，`Get-NetTCPConnection` 显示 `0.0.0.0:5080`，`http://127.0.0.1:5080/api/health` 与 `http://192.168.1.212:5080/api/health` 均 200，`/api/system/contact` 返回 `1.5.0`，首页 200；本轮无迁移，开发库数据保持不变：成员 18、部门 7、任务 42、工时 31、项目 9、负荷分组 4、会议纪要 6、会议待办 14、会议类型 4。
 - 发布与安装包：`dist/RdCenterTaskManagement-Setup-1.5.0.exe`（48557859 字节，约 46.31 MB）、`dist/rd-center-task-management.zip`（9711856 字节，约 9.26 MB）、`dist/rd-center-task-management-lan-win-x64.zip`（55717789 字节，约 53.14 MB）；受自动环境安全策略限制，**未在本机运行安装向导 / Windows 服务注册 / 防火墙修改**，需管理员手动验证安装、卸载、Windows 服务注册与防火墙自动放行流程。
+
+
+## 21. 第十一轮（v1.6.0）交付与验证记录
+
+### 改动清单
+- **版本**：`VERSION`、`frontend/package.json` / `package-lock.json`、`installer/RdCenterTaskManagement.iss` 同步 `1.6.0`；`/api/system/contact.version` 与「联系我们 → 关于本系统」显示 `v1.6.0`。
+- **内置 MySQL 8.0 运行时（解决安装包未打包 MySQL 依赖）**：
+  - 新增 `scripts/prepare-mysql-runtime.ps1`：从本机 MySQL 8.0 安装目录（默认 `D:\TOOLS\MySQL\MySQL Server 8.0`，可用 `MYSQL_SOURCE` 指定）提取最小可运行集合（`mysqld.exe`、`mysql.exe`、`mysqldump.exe`、`mysqladmin.exe`、`libcrypto/libssl/libprotobuf-lite/libmecab` DLL、VC 运行库 DLL、`share/charsets`、`share/english/errmsg.sys`、`lib/plugin`、`LICENSE`）到 `dist/mysql-runtime`（约 87 MB / 74 个文件）；修复候选路径数组单元素被 PowerShell 当字符串索引的问题。
+  - `scripts/build-release.ps1`、`scripts/build-installer.ps1` 调用该脚本并把 `mysql` 复制到 `dist/publish` 与 `dist/installer-app`；安装包与 `rd-center-task-management-lan-win-x64.zip` 均包含内置 MySQL，目标电脑无需预先安装 MySQL 或 .NET。
+- **Windows 安装向导改造（默认一键内置 MySQL 8.0）**：
+  - `installer/RdCenterTaskManagement.iss`：新增「数据库部署方式」单选页（默认内置 MySQL 8.0，可切换已有 MySQL；内置模式自动跳过已有 MySQL 连接页；升级时读取 `{app}\deployment-mode.txt` 或旧配置默认保持原模式）；「服务与管理员配置页」新增「内置 MySQL 端口」字段（默认 3307，`/MYSQLPORT=` 可覆盖）；静默参数新增 `/DBMODE=embedded|external`；`PrepareToInstall` 增加停止 `RdCenterMySQL` 服务；安装阶段进度状态提示与完成页显示本机 / 局域网访问地址、管理员账号与内置 MySQL 端口；安装失败提示日志路径。
+  - `installer/install-service.ps1` 重写：支持 `embedded` / `external` 双模式。内置模式自动初始化 `C:\ProgramData\RdCenterTaskManagement\mysql-data`（`mysqld --initialize-insecure`，带 180 秒超时）、写入 `mysql-my.ini`（`basedir`/`datadir`、127.0.0.1、3307、utf8mb4、`skip-log-bin`、`log_bin_trust_function_creators=1`）、注册并启动 Windows 服务 `RdCenterMySQL`、生成随机 root 密码保存到 `mysql-root-password.txt`（SYSTEM/Administrators 权限）、升级时从该文件读取 root 密码、使用内置 `mysqldump.exe` 在变更前备份、创建数据库与随机密码应用账号、写入 `Database:MysqldumpPath`；外部模式保留原逻辑并在旧版升级时兼容。写入 `deployment-mode.txt` 并在检测到已有部署模式不一致时中止以避免数据丢失。`uninstall-service.ps1` 同步停止并删除 `RdCenterMySQL` 服务（保留数据目录）。
+  - **修复安装过程长时间无响应**：所有 PowerShell 健康检查由 `Invoke-WebRequest` 改为禁用系统代理的 `System.Net.HttpWebRequest`（2.5 秒超时，避免部分电脑代理/WPAD 或 PowerShell 首次 Web 请求等待导致安装卡住）；`mysql.exe` 增加 `--connect-timeout=5` 并设置 30 秒进程超时、`mysqldump` 设置 120 秒超时、`mysqld --initialize-insecure` 用 ProcessStartInfo 同步等待并正确捕获退出码；Windows 服务启动/停止改为 `sc.exe` + 轮询超时控制（不再依赖 `Start-Service` 无限等待）；MySQL/应用进程停止使用 `taskkill /T` 清理父子进程树；补充 init 中断后缺少 root 密码文件时的空密码恢复逻辑。
+- **便携部署脚本支持内置 MySQL（`deploy/`）**：
+  - `deploy-config.example.ini` 新增 `DB_MODE=embedded|external`（默认 `embedded`）与 `MYSQL_PORT=3307`；`deploy/scripts/deploy-portable.ps1` 支持内置 MySQL 首次初始化 / 升级保留、Windows 服务或后台进程启动、随机 root 密码文件、应用账号、升级前备份、`Database:MysqldumpPath` 指向内置 mysqldump、`deployment-mode.txt` 模式守卫，并保持外部 MySQL 兼容（旧版无 `DB_MODE` 的配置在有既有 `appsettings.Production.json` 时自动按 external 处理）；交互式配置在 embedded 模式下只需确认监听地址/端口/MySQL 端口。
+  - `deploy/scripts/server-control.ps1`：`start` 先启动内置 MySQL 再启动应用；`stop` 先停应用再用 `mysqladmin shutdown` 安全关闭内置 MySQL（失败时按进程树结束）；`status` 显示内置 MySQL 服务/进程状态、端口、数据目录；健康检查改用轻量 `HttpWebRequest`；后台进程启动参数 `--urls` 使监听端口配置重启即生效。
+  - `deploy/README-LAN-DEPLOY.txt` 与 `installer/README-INSTALL.txt` 更新为内置 MySQL 一键部署说明。
+- **测试与文档**：本轮无数据库结构变更、无新增迁移、无新增单元测试（107 / 53 保持通过）；更新 `README.md`、`docs/DEPLOYMENT.md`、`installer/README-INSTALL.txt`、本文件；重建 `dist/publish`、`dist/rd-center-task-management.zip`、`dist/installer-app`、`dist/rd-center-task-management-lan-win-x64.zip`、`dist/RdCenterTaskManagement-Setup-1.6.0.exe`；提交推送 main、打 tag `v1.6.0` 并创建 GitHub Release（附安装包、便携发布包与局域网自包含部署包）。
+
+### 验证记录（精确）
+- 后端：`dotnet test backend/RdCenter.sln` → **107 通过 / 0 失败**（57 单元 + 50 集成，真实 MySQL 测试库）。
+- 前端：`npx tsc --noEmit` 通过；`npm test` → **53 通过 / 0 失败**（10 文件）；`npm run build` 通过（JS `index-wAIE9bBG.js` 867064 字节，CSS `index-Bw6swquj.css` 134468 字节，构建注入版本 `1.6.0`）。
+- 脚本语法：`installer/install-service.ps1`、`installer/uninstall-service.ps1`、`deploy/scripts/deploy-portable.ps1`、`deploy/scripts/server-control.ps1`、`scripts/prepare-mysql-runtime.ps1`、`scripts/build-release.ps1`、`scripts/build-installer.ps1`、`scripts/upgrade-local.ps1` 通过 PowerShell Parser 语法解析；`deploy/*.bat` 为 GBK + CRLF。
+- 内置 MySQL 运行时与便携闭包验证：从最终 `dist/rd-center-task-management-lan-win-x64.zip` 解压至临时目录（含 `mysql/` 运行时），`DB_MODE=embedded`、`MYSQL_PORT=33309`、`LISTEN_PORT=5084`、`DEPLOY_MODE=process` 运行 `deploy-portable.ps1 -NonInteractive`：首次部署自动初始化内置 MySQL 并启动（`Get-NetTCPConnection` 显示 `0.0.0.0:5084` 与 `127.0.0.1:33309`），通过局域网 IP `http://192.168.1.212:5084` 访问 `/api/health` 200、首页 200（`index-wAIE9bBG.js`）、`/api/system/contact` 返回 `1.6.0`、管理员登录成功；`status-server` 输出应用与内置 MySQL 状态；`stop` 后应用与内置 MySQL 进程树清理干净、健康检查关闭，`start` 可再次启动；此前在临时目录验证将 `LISTEN_PORT` 由 5084 改为 5085、`MYSQL_PORT` 由 33307 改为 33308 后重新部署，应用监听 `0.0.0.0:5085`、内置 MySQL 监听 `127.0.0.1:33308` 且管理员登录正常；再次部署（升级路径）时用内置 `mysqldump.exe` 成功生成 `rd_center_tasks_e2e_r11-before-upgrade-*.sql` 与 `appsettings.Production-before-upgrade-*.json` 备份，保留原 JWT 密钥（哈希一致 `ed6fbf32533b`），管理员登录保持有效；验证后已停止临时进程并删除临时目录。
+- 外部 MySQL 模式兼容验证：在临时目录以 `DB_MODE=external` 连接本机 MySQL 3306 临时库 `rd_center_tasks_e2e_r11_ext`、监听 `:5086` 部署成功（局域网访问 200、管理员登录成功、`deployment-mode.txt=external`）；将 `DB_MODE` 改为 `embedded` 再次部署被模式守卫拒绝（退出码 1，不影响已运行服务），验证后停止进程、删除临时库与临时目录。
+- 本地开发系统：重建 `dist/publish` 后用 `start-system.bat --no-browser` 启动，`Get-NetTCPConnection` 显示 `0.0.0.0:5080`，`http://127.0.0.1:5080/api/health` 与 `http://192.168.1.212:5080/api/health` 均 200，`/api/system/contact` 返回 `1.6.0`，首页引用 `index-wAIE9bBG.js`；本轮无迁移，开发库数据保持不变：成员 18、部门 7、任务 42、工时 31、项目 9、负荷分组 4、会议纪要 6、会议待办 14、会议类型 4。
+- 发布与安装包：`dist/RdCenterTaskManagement-Setup-1.6.0.exe`（70033902 字节，约 66.79 MB）、`dist/rd-center-task-management.zip`（37130327 字节，约 35.41 MB）、`dist/rd-center-task-management-lan-win-x64.zip`（83136263 字节，约 79.28 MB）；Inno Setup 脚本编译通过（包含 `mysql` 运行时文件与新增向导页/参数）；受自动环境安全策略限制，**未在本机实际运行安装向导 / Windows 服务注册 / 防火墙修改**（安装脚本的嵌入 MySQL 初始化、备份、root 密码、建库授权、端口切换、升级保留逻辑已通过便携包后台进程模式等价验证），需管理员手动验证安装、卸载、Windows 服务注册与防火墙自动放行流程。
