@@ -27,3 +27,5 @@ frontend/test-results/
 .env.*.local
 appsettings.Local.json
 local-env.bat
+# 局域网部署生成的本地配置（模板为 deploy-config.example.ini）
+deploy-config.ini

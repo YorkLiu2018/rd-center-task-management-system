@@ -1,5 +1,5 @@
 ﻿#define MyAppName "研发中心北辰管理系统"
-#define MyAppVersion "1.4.0"
+#define MyAppVersion "1.5.0"
 #define MyAppPublisher "研发中心"
 #define MyAppExeName "RdCenter.Api.exe"
 #define ServiceName "RdCenterTaskManagement"
@@ -262,6 +262,7 @@ begin
   Result := '{' + #13#10
     + '  "InstallDir": "' + JsonEscape(ExpandConstant('{app}')) + '",' + #13#10
     + '  "Port": ' + Trim(AppPage.Values[0]) + ',' + #13#10
+    + '  "ListenHost": "' + JsonEscape(ParamValue('/LISTENHOST=', '0.0.0.0')) + '",' + #13#10
     + '  "DbHost": "' + JsonEscape(Trim(DbPage.Values[0])) + '",' + #13#10
     + '  "DbPort": ' + Trim(DbPage.Values[1]) + ',' + #13#10
     + '  "DbName": "' + JsonEscape(Trim(DbPage.Values[2])) + '",' + #13#10

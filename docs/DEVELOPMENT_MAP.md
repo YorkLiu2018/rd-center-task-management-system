@@ -2,7 +2,7 @@
 
 > 本文件是系统“维护入口”：记录每一层在哪里、数据如何流动、哪些口径不能改错、验证命令与常见变更步骤。按模块定位代码后，修改前先读对应“不变量”与“Playbook”。
 >
-> 当前版本 **v1.4.0**（仓库根目录 `VERSION` 单一来源，前端构建注入并展示在「联系我们 → 关于本系统」，后端 `/api/system/contact` 与 Windows 安装包 / GitHub Release 同步）。第九轮增量见文末 §19：任务管理与会议纪要报表视图（复用页面筛选与高级查询动态汇总 KPI、饼图与部门 / 负责人 / 项目 / 会议类型柱状图）。第八轮增量见 §18，第七轮见 §17，第六轮见 §16。
+> 当前版本 **v1.5.0**（仓库根目录 `VERSION` 单一来源，前端构建注入并展示在「联系我们 → 关于本系统」，后端 `/api/system/contact` 与 Windows 安装包 / GitHub Release 同步）。第十轮增量见文末 §20：服务默认监听 `0.0.0.0` 且监听地址/端口可在部署脚本配置化，新增局域网一键部署脚本与自包含便携部署包（`deploy/`）。第九轮增量见 §19，第八轮见 §18，第七轮见 §17，第六轮见 §16。
 
 > 第二轮增量已合并进本图：系统更名「研发中心北辰管理系统」、科室与系统配置、管理员修改/复位密码、敏捷看板个人趋势与粘性标题、任务高级/模糊查询、工时模糊查询、系统报表与 Excel/PDF 导出、联系我们、三套皮肤与中英文切换。
 
@@ -20,7 +20,7 @@
 | 加页面 / 改样式 / 翻译 | §9、`pages/`、`styles/round4.css` / `round6.css` / `round9.css`、`i18n/en.ts` | `npm test`、`npm run typecheck`、`node e2e/round6.mjs`（独立演示库） |
 | 改富文本 / 附件 / 版本 | §6.13、§16、`RichTextSanitizer.cs`、`AttachmentService.cs`、`lib/richText.ts`、`VERSION` | `RichTextAttachmentTests`、`richText.test.ts`、`node e2e/round6.mjs` |
 | 改部门 / 科室 / 联系信息配置 | §5.2、`ConfigService.cs`、`SystemSettingService.cs`、`SystemConfigPage.tsx` | `ConfigAndContactTests` |
-| 部署到 Windows Server / IIS | `docs/DEPLOYMENT.md` | Production 单站点冒烟 §10.4 |
+| 部署到 Windows Server / IIS / 局域网电脑 | `docs/DEPLOYMENT.md`、`deploy/README-LAN-DEPLOY.txt`、`deploy/scripts/deploy-portable.ps1`、`deploy/scripts/server-control.ps1` | Production 单站点冒烟 §10.4、§20 局域网部署验证 |
 
 ## 1. 系统全景
 
@@ -128,6 +128,12 @@ installer/
   uninstall-service.ps1                卸载：停止并删除 Windows 服务与防火墙规则
   ChineseSimplified.isl                安装向导简体中文语言文件
   README-INSTALL.txt                   安装 / 静默安装 / 运维说明（随包复制）
+deploy/
+  deploy.bat / start-server.bat / stop-server.bat / status-server.bat  局域网一键部署与启停脚本
+  deploy-config.example.ini            部署配置模板（LISTEN_HOST=0.0.0.0 / LISTEN_PORT / MySQL / ADMIN / DEPLOY_MODE）
+  scripts/deploy-portable.ps1          一键部署核心（建库授权、升级前备份、生产配置、服务/进程启动）
+  scripts/server-control.ps1           启动 / 停止 / 状态与局域网访问地址输出
+  README-LAN-DEPLOY.txt                局域网部署与运维说明（随自包含部署包复制到包根目录）
 docs/                                  DEVELOPMENT_MAP.md、DEPLOYMENT.md、screenshots/
 scripts/                               reset-demo-data.sql（含 sections/system_settings）、verify.ps1、build-release.ps1 等
 ```
@@ -660,7 +666,7 @@ Provider 顺序：`QueryClientProvider > PreferencesProvider > ToastProvider > A
 ### 10.4 验证命令速查
 
 - 端到端（另需 API:5080 Development + Vite:5173 + 干净演示库）：`cd frontend && node e2e/smoke.mjs`、`node e2e/round4.mjs`
-- 构建安装包：`powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1`（或手动 `dotnet publish -c Release -r win-x64 --self-contained true -o dist/installer-app` + `D:\TOOLS\InnoSetup6\ISCC.exe installer\RdCenterTaskManagement.iss`）
+- 构建安装包与局域网自包含部署包：`powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1`（或手动 `dotnet publish -c Release -r win-x64 --self-contained true -o dist/installer-app` → 复制 `deploy/*` 到 `dist/installer-app` → 压缩为 `dist/rd-center-task-management-lan-win-x64.zip` → `D:\TOOLS\InnoSetup6\ISCC.exe installer\RdCenterTaskManagement.iss`）；构建便携发布包用 `scripts\build-release.ps1`（会把部署脚本复制到 `dist/publish` 并打入 zip）
 - 安全说明：安装脚本需要管理员权限创建 Windows 服务、防火墙规则与数据库账号；自动化环境应避免静默执行提权安装，改为管理员交互运行或使用测试机验证。
 
 
@@ -761,8 +767,9 @@ cd backend && dotnet publish src/RdCenter.Api/RdCenter.Api.csproj -c Release -o 
 ### 11.15 构建 Windows 安装包
 
 - 修改安装逻辑：`installer/install-service.ps1`（建库账号 / 配置 / 服务 / 防火墙 / 健康检查）与 `installer/RdCenterTaskManagement.iss`（向导页、参数解析、JSON 配置、停旧服务、卸载脚本）；修改后先做 PowerShell 语法解析再 `ISCC` 编译。
-- 安装包内载荷为自包含 win-x64 发布（`dist/installer-app`），修改后端或前端后必须重新执行 `scripts\build-installer.ps1` 再分发。
-- 勿在自动化环境中未经确认地静默执行安装程序（会注册自启动服务、写防火墙、创建数据库账号）；应在管理员交互环境中验证安装 / 卸载。
+- 安装包内载荷为自包含 win-x64 发布（`dist/installer-app`），修改后端或前端或 `deploy/` 下部署脚本后必须重新执行 `scripts\build-installer.ps1` 再分发；`scripts\build-installer.ps1` 会把 `deploy/*` 复制到载荷并同时生成局域网自包含部署包 `dist/rd-center-task-management-lan-win-x64.zip`。
+- 修改监听地址逻辑时：`appsettings.json` 的 `Urls` 是默认值，进程模式 `server-control.ps1` 通过命令行 `--urls` 覆盖（优先级最高，确保修改 `deploy-config.ini` 端口重启即生效）；Windows 服务模式通过 `deploy.bat` / 安装脚本重写 `appsettings.Production.json` 的 `Urls`。健康检查统一使用 `127.0.0.1`（绑定 `0.0.0.0` 时避免 localhost 解析到 IPv6 失败）。
+- 勿在自动化环境中未经确认地静默执行安装程序或管理员部署（会注册自启动服务、写防火墙、创建数据库账号）；普通权限 `DEPLOY_MODE=process` 可在自动化环境安全验证部署脚本（只管理 PID 文件中的 `RdCenter.Api*` 进程，不触碰 MySQL 服务）。
 
 ### 11.16 升级新版本 / 修改迁移时的数据保护
 
@@ -794,7 +801,8 @@ cd backend && dotnet publish src/RdCenter.Api/RdCenter.Api.csproj -c Release -o 
 | 会议待办看板 | 独立接口 `/api/meetings/todo-board/{userId}` 按当前查看者实时计算 `own/直接下属/间接下属 + 相关会议纪要`，不写入 `board_snapshots` | 待办需要按人 + 下属聚合与权限计算，实时查询规模小；与任务快照解耦 |
 | 成员批量修改作用域 | 支持 `ids` 与 `selectAll + 当前筛选`；前端另提供 `search-ids` 支持反选 | 满足“针对查询出来的条目批量选择和反选”；避免分页遗漏；批次数量以管理员操作范围可控为前提 |
 | 会议纪要导出 | Excel 使用 ClosedXML（4 表），Word 使用 OpenXML 手工构建 .docx（不引入额外文档库） | ClosedXML 已依赖 OpenXML；满足 Excel 与 Word 双格式且无新增原生依赖 |
-| Windows 安装包 | Inno Setup + 自包含 win-x64 + PowerShell 初始化脚本 + Windows 服务宿主 | 目标服务器无需安装 .NET；向导收集 MySQL / 管理员 / 端口后一键完成建库、服务、防火墙与健康检查，支持静默参数 |
+| Windows 安装包 | Inno Setup + 自包含 win-x64 + PowerShell 初始化脚本 + Windows 服务宿主 | 目标服务器无需安装 .NET；向导收集 MySQL / 管理员 / 端口后一键完成建库、服务、防火墙与健康检查，支持静默参数（含 `/LISTENHOST=`） |
+| 局域网监听与部署脚本 | 默认 `Urls=http://0.0.0.0:5080`；`deploy-config.ini` + `deploy/scripts/*.ps1` 可配置化；管理员注册 Windows 服务，普通权限使用后台进程 + `--urls` | 满足局域网内其他电脑访问；默认监听所有网卡、健康检查用 127.0.0.1；端口/监听地址可配置且进程模式重启即时生效；无管理员权限也能一键部署 |
 | 升级数据保护 | 迁移前自动 mysqldump 备份（默认备份失败即中止）+ 种子仅空库写入 + 安装包升级强制备份并保留 JWT + 本地升级脚本前后行数校验 + reset 脚本非演示数据守卫 | 用户需持续迭代版本；必须保证上一版本成员、任务、工时、项目、会议等数据在升级后完整继承与展示 |
 
 ## 13. 已知边界、技术债与后续路线
@@ -937,3 +945,29 @@ cd backend && dotnet publish src/RdCenter.Api/RdCenter.Api.csproj -c Release -o 
 - 端到端：独立临时演示库 `rd_center_tasks_e2e_r9` + API :5082 运行 `BASE_URL=http://localhost:5082 node e2e/round9.mjs` → 全部 8 项通过且无浏览器 console/pageerror；覆盖任务报表默认全量（36 项任务 / 4 部门 / 15 负责人 / 4 项目）、部门（软件开发部 20 项）、负责人（陈思远 5 项）、高级查询项目 + 状态交集（1 项进行中）与清空恢复；会议报表默认（4 场会议 / 10 项待办 / 3 类型 / 3 部门 / 8 负责人）、待办负责人（陈思远 2 项）、会议类型交集（1 场部门会议 / 1 项处理中待办）、待办状态（3 项处理中）、部门 + 待办状态交集（2 项）与清空恢复；截图 `docs/screenshots/56-task-report.png`、`57-meeting-report.png`；验证后已停止临时 API 并删除临时库与临时上传目录，未触碰开发库数据。本轮未对含真实数据的开发库运行 `smoke.mjs` / `round4.mjs` / `round6.mjs` / `round7.mjs` / `round8.mjs`。
 - 开发库核对：本轮无迁移；成员 18、部门 7、任务 42、工时 31、项目 9、负荷分组 4、会议纪要 6、会议待办 14、会议类型 4 保持不变；演示种子被守卫跳过；本地 API http://localhost:5080 运行 v1.4.0。
 - 发布与安装包：`dist/publish` 与 `dist/rd-center-task-management.zip`（9689772 字节，约 9.24 MB）、`dist/installer-app` 重建；`ISCC.exe installer/RdCenterTaskManagement.iss` 编译成功生成 `dist/RdCenterTaskManagement-Setup-1.4.0.exe`（48540408 字节，约 46.29 MB）；自包含载荷 `dist/installer-app/RdCenter.Api.exe` 以 Production 模式在 :5083 临时库冒烟：`/api/health` 200、`/api/system/contact` 返回 `"version":"1.4.0"`、首页 `<title>研发中心北辰管理系统</title>` 与 `index-CLlnfKxQ.js` 200、登录后 `/api/tasks/analytics?departmentId=1`（20 项任务）与 `/api/meetings/analytics?todoStatus=in_progress`（3 场会议 / 3 项待办）正常；受自动环境安全策略限制，**未在本机运行安装向导**（提权 / 服务 / 防火墙），需管理员手动验证安装与卸载。
+
+
+## 20. 第十轮（v1.5.0）交付与验证记录
+
+### 改动清单
+- **版本**：`VERSION`、`frontend/package.json` / `package-lock.json`、`installer/RdCenterTaskManagement.iss` 同步 `1.5.0`；`/api/system/contact.version` 与「联系我们 → 关于本系统」显示 `v1.5.0`。
+- **默认局域网监听（0.0.0.0）与配置化**：
+  - `backend/src/RdCenter.Api/appsettings.json` 新增 `"Urls": "http://0.0.0.0:5080"`，发布程序默认监听所有网卡；环境变量 / 命令行 / 部署配置可覆盖，`AllowedHosts` 保持 `*`。
+  - `start-system.bat`：默认 `LISTEN_HOST=0.0.0.0`、`LISTEN_PORT=5080`，支持在 `local-env.bat`（或进程环境变量）配置 `LISTEN_HOST` / `LISTEN_PORT`，`ASPNETCORE_URLS=http://<LISTEN_HOST>:<LISTEN_PORT>`；健康检查与浏览器访问改用 `127.0.0.1`；启动后输出监听地址、本机访问地址与局域网访问地址（枚举本机局域网 IPv4）；`stop-system.bat` 读取 `LISTEN_PORT` 停止对应后端；`local-env.bat.example` 补充可选 `LISTEN_HOST` / `LISTEN_PORT` 注释。
+  - `installer/install-service.ps1`：读取可选 `ListenHost`（默认 `0.0.0.0`）写入 `Urls=http://<ListenHost>:<port>`，增加主机名校验，健康检查改用 `127.0.0.1`；`installer/RdCenterTaskManagement.iss` 生成的安装配置 JSON 增加 `ListenHost`（来自静默参数 `/LISTENHOST=`，默认 `0.0.0.0`）。
+  - `scripts/upgrade-local.ps1`：读取 `local-env.bat` / 环境变量中的 `LISTEN_PORT`（默认 5080），健康检查改用 `127.0.0.1`，输出本机与局域网访问提示。
+- **局域网一键部署脚本与自包含部署包（`deploy/`）**：
+  - `deploy/deploy-config.example.ini`：`LISTEN_HOST=0.0.0.0`、`LISTEN_PORT=5080`、`DB_*`、`ADMIN_*`、`DEPLOY_MODE=auto|service|process`、`MYSQL_EXE`。
+  - `deploy/scripts/deploy-portable.ps1`：交互式部署（首次复制模板为 `deploy-config.ini`，提示监听地址 / 端口、MySQL 应用密码与 root 密码，连接失败可重试输入）/ `-NonInteractive` 静默模式；参数与密码字符校验；创建数据库并增量授权应用账号（不删除数据库或表）；已有业务表时先强制 `mysqldump` 备份到 `backups\`（失败中止）；重复部署保留既有 `Jwt.Secret`、`Attachments.UploadDirectory`、`Database.BackupDirectory` 与既有管理员；写入 `appsettings.Production.json`（`Urls=http://LISTEN_HOST:LISTEN_PORT`、随机 JWT 密钥、`BootstrapAdmin` 首次创建管理员后自动关闭并清空密码、服务模式收紧 ACL）；管理员身份自动注册开机自启 Windows 服务并添加防火墙入站规则；普通权限自动使用后台进程模式（`RdCenter.Api.exe --urls <bindUrl>`，PID 写入 `run\api.pid`，日志在 `logs\deploy.log` / `api.log` / `api.err.log`）；完成后输出监听地址、局域网访问地址、版本及首次管理员账号密码（空白密码自动生成 14 位随机密码）。
+  - `deploy/scripts/server-control.ps1`：`start` / `stop` / `status` 统一控制；自动识别 Windows 服务或后台进程模式；后台进程启动时传 `--urls` 使 `deploy-config.ini` 修改端口后重启即生效（服务模式提示重新运行 `deploy.bat`）；`status` 输出运行模式、监听地址、局域网访问地址、健康检查与版本号；停止操作仅作用于 PID 文件确认的 `RdCenter.Api*` 进程或本系统服务，不停止 MySQL。
+  - `deploy/deploy.bat`（支持 `--silent`、`--no-pause`）、`deploy/start-server.bat`、`deploy/stop-server.bat`、`deploy/status-server.bat`（GBK + CRLF，支持 `--no-pause`）；`deploy/README-LAN-DEPLOY.txt` 为面向管理员的完整部署 / 升级 / 排障说明。
+  - `scripts/build-release.ps1` 将部署脚本复制到 `dist/publish` 并打入 `rd-center-task-management.zip`；`scripts/build-installer.ps1` 将部署脚本复制到 `dist/installer-app`（同时随 Inno Setup 安装包分发）、生成自包含局域网部署包 `dist/rd-center-task-management-lan-win-x64.zip` 后再编译安装包。
+- **测试与文档**：本轮无数据库结构变更、无新增迁移、无新增后端 / 前端测试用例（107 / 53 保持通过）；更新 `README.md`、`docs/DEPLOYMENT.md`、`installer/README-INSTALL.txt`、本文件；重建 `dist/publish`、`dist/rd-center-task-management.zip`、`dist/installer-app`、`dist/rd-center-task-management-lan-win-x64.zip`、`dist/RdCenterTaskManagement-Setup-1.5.0.exe`；提交推送 main、打 tag `v1.5.0` 并创建 GitHub Release（附安装包、便携发布包与局域网自包含部署包）。
+
+### 验证记录（精确）
+- 后端：`dotnet test backend/RdCenter.sln` → **107 通过 / 0 失败**（57 单元 + 50 集成，真实 MySQL 测试库）。
+- 前端：`npx tsc --noEmit` 通过；`npm test` → **53 通过 / 0 失败**（10 文件）；`npm run build` 通过（JS `index-3yPtphyN.js` 867064 字节，CSS `index-Bw6swquj.css` 134468 字节，构建注入版本 `1.5.0`）。
+- 脚本语法：`deploy/scripts/deploy-portable.ps1`、`deploy/scripts/server-control.ps1`、`scripts/build-release.ps1`、`scripts/build-installer.ps1`、`scripts/upgrade-local.ps1`、`installer/install-service.ps1` 通过 PowerShell Parser 语法解析；`deploy/*.bat` 为 GBK + CRLF。
+- 局域网自包含部署包验证：从最终 `dist/rd-center-task-management-lan-win-x64.zip` 解压至临时目录，以独立临时库 `rd_center_tasks_e2e_r10`、`DEPLOY_MODE=process`、`LISTEN_HOST=0.0.0.0`、`LISTEN_PORT=5084` 执行 `deploy-portable.ps1 -NonInteractive`：自动建库授权与迁移、首次创建管理员后关闭引导配置并重启；`Get-NetTCPConnection` 确认监听 `0.0.0.0:5084`；通过本机局域网 IP `http://192.168.1.212:5084` 访问 `/api/health` 200、首页 200、`/api/system/contact` 返回 `1.5.0`、管理员登录成功；`server-control.ps1 status` 显示监听地址 / 局域网地址 / 版本，`stop` 后健康检查关闭；将 `deploy-config.ini` 中 `LISTEN_PORT` 改为 `5085` 后不改生产 JSON 直接 `start` 即监听 `0.0.0.0:5085` 且局域网访问 200（验证 `--urls` 覆盖生效）；再次运行部署脚本（升级路径）自动生成数据库备份与旧配置备份、`Jwt.Secret` 哈希前后一致（`e938ebfc31bb`）、管理员登录仍有效；验证后已停止临时进程并删除临时库、临时目录。未以管理员身份运行 Windows 服务 / 防火墙规则注册。
+- 本地开发系统：重建 `dist/publish` 后用 `start-system.bat --no-browser` 启动，`Get-NetTCPConnection` 显示 `0.0.0.0:5080`，`http://127.0.0.1:5080/api/health` 与 `http://192.168.1.212:5080/api/health` 均 200，`/api/system/contact` 返回 `1.5.0`，首页 200；本轮无迁移，开发库数据保持不变：成员 18、部门 7、任务 42、工时 31、项目 9、负荷分组 4、会议纪要 6、会议待办 14、会议类型 4。
+- 发布与安装包：`dist/RdCenterTaskManagement-Setup-1.5.0.exe`（48557859 字节，约 46.31 MB）、`dist/rd-center-task-management.zip`（9711856 字节，约 9.26 MB）、`dist/rd-center-task-management-lan-win-x64.zip`（55717789 字节，约 53.14 MB）；受自动环境安全策略限制，**未在本机运行安装向导 / Windows 服务注册 / 防火墙修改**，需管理员手动验证安装、卸载、Windows 服务注册与防火墙自动放行流程。

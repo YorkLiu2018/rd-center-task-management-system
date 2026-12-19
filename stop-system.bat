@@ -7,7 +7,9 @@ set "ROOT=%~dp0"
 set "LOG_DIR=%ROOT%logs"
 set "MYSQL_HOME=D:\TOOLS\MySQL\MySQL Server 8.0"
 set "MYSQLADMIN=%MYSQL_HOME%\bin\mysqladmin.exe"
-set "API_PORT=5080"
+if exist "%ROOT%local-env.bat" call "%ROOT%local-env.bat"
+if not defined LISTEN_PORT set "LISTEN_PORT=5080"
+set "API_PORT=%LISTEN_PORT%"
 
 echo ============================================================
 echo   研发中心北辰管理系统 - 停止本地服务

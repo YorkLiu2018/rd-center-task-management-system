@@ -2,3 +2,6 @@
 rem Copy this file to local-env.bat (NOT committed to Git) and fill in your local dev credentials.
 set "ConnectionStrings__Default=Server=127.0.0.1;Port=3306;Database=rd_center_tasks;User=rd_app;Password=<your-local-db-password>;MaximumPoolSize=20;ConnectionTimeout=5;DefaultCommandTimeout=30;"
 set "Jwt__Secret=<random-jwt-secret-at-least-32-bytes>"
+rem Optional: LAN listen address and port (default 0.0.0.0:5080; 0.0.0.0 allows LAN access)
+rem set "LISTEN_HOST=0.0.0.0"
+rem set "LISTEN_PORT=5080"

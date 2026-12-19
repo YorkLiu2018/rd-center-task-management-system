@@ -1,4 +1,4 @@
-研发中心北辰管理系统（v1.4.0）- Windows 安装说明
+研发中心北辰管理系统（v1.5.0）- Windows 安装说明
 ================================================
 版本说明：安装包版本由项目根目录 VERSION 文件统一同步；安装完成后可在系统「联系我们 → 关于本系统」查看当前版本号。
 
@@ -9,7 +9,7 @@
 3. 使用管理员身份运行安装包（用于创建 Windows 服务与防火墙规则）。
 
 二、安装步骤
-1. 双击运行 RdCenterTaskManagement-Setup-1.4.0.exe。
+1. 双击运行 RdCenterTaskManagement-Setup-1.5.0.exe。
 2. 选择安装目录（默认 C:\Program Files\RdCenterTaskManagement）。
 3. 填写 MySQL 连接信息：
    - MySQL 主机 / 端口（默认 127.0.0.1:3306）
@@ -17,15 +17,18 @@
    - 应用数据库账号 / 密码（安装程序会自动创建/更新账号并授权）
    - MySQL 管理员账号 / 密码（用于创建数据库、账号与触发器权限）
 4. 填写服务端口（默认 5080）与首次登录管理员账号、姓名、密码（8-72 位）。
+   服务默认监听 0.0.0.0:<端口>（所有网卡，局域网内其他电脑可通过 http://<服务器IP>:<端口> 访问）；
+   静默安装可用 /LISTENHOST=<监听地址> 覆盖（默认 0.0.0.0）。
 5. 点击安装。安装程序会复制程序文件、初始化数据库、注册并启动 Windows 服务
    "RdCenterTaskManagement"（自动启动，异常自动重启）、开放对应端口防火墙入站规则。
-6. 安装完成后浏览器会自动打开 http://localhost:<端口>，使用刚才设置的管理员账号登录。
+6. 安装完成后浏览器会自动打开 http://localhost:<端口>，使用刚才设置的管理员账号登录；
+   局域网内其他电脑请在浏览器打开 http://<服务器局域网IP>:<端口>。
 
 三、静默安装（可选，用于批量部署）
 安装包支持通过命令行参数覆盖向导默认值：
-  RdCenterTaskManagement-Setup-1.4.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART ^
+  RdCenterTaskManagement-Setup-1.5.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART ^
     /DIR="D:\RdCenterTaskManagement" ^
-    /PORT=5080 /DBHOST=127.0.0.1 /DBPORT=3306 /DBNAME=rd_center_tasks ^
+    /PORT=5080 /LISTENHOST=0.0.0.0 /DBHOST=127.0.0.1 /DBPORT=3306 /DBNAME=rd_center_tasks ^
     /DBUSER=rd_app /DBPASSWORD=YourDbPassword /DBROOTUSER=root /DBROOTPASSWORD=YourRootPassword ^
     /ADMINUSER=admin /ADMINNAME=系统管理员 /ADMINPASSWORD=YourAdminPassword
 注意：/DBPASSWORD 不能包含分号、单引号、双引号或换行；安装日志见 <安装目录>\install.log。
@@ -42,6 +45,11 @@
 - 安装脚本执行 CREATE DATABASE IF NOT EXISTS / 授权等操作，不会 DROP 数据库或表；升级时请保持
   数据库名、主机与端口与原版本一致（默认 rd_center_tasks，可直接沿用向导默认值）。
 - 演示数据仅在新装且数据库完全为空时写入；已有任何成员/任务/工时/项目/会议数据时不会写入演示数据。
+- 局域网访问与监听地址：服务默认监听 0.0.0.0（安装时填写的端口），防火墙规则自动放行该 TCP 端口；
+  如需修改监听地址或端口，可运行同目录的 deploy.bat（配置 deploy-config.ini 的 LISTEN_HOST / LISTEN_PORT）或重新运行安装包。
+  另提供自包含便携部署包 rd-center-task-management-lan-win-x64.zip（内置 .NET 8 运行时，无需安装向导）：
+  解压后右键以管理员身份运行 deploy.bat 即可完成建库、防火墙放行与 Windows 服务注册（普通运行则为后台进程模式），
+  日常使用 start-server.bat / stop-server.bat / status-server.bat 管理，详见随包 README-LAN-DEPLOY.txt。
 - 报表视图：升级安装后「敏捷看板 / 任务管理 / 会议纪要 → 报表视图」均支持按页面筛选与高级查询条件动态汇总图表：
   敏捷看板可按人员 / 部门 / 科室 / 负荷分组匹配；任务管理可按关键词、部门、负责人、状态、项目、科室、逾期、截止日期等汇总任务状态与逾期分布；
   会议纪要可按时间范围、会议类型、部门、科室、项目、待办负责人、待办状态汇总会议类型与待办分布（无新增数据库迁移，既有数据保持不变）。

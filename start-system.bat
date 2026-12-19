@@ -5,7 +5,8 @@ title ÑÐ·¢ÖÐÐÄ±±³½¹ÜÀíÏµÍ³ - Ò»¼üÆô¶¯
 
 rem ============================================================
 rem  ±¾µØÒ»¼üÆô¶¯£ºMySQL + ºó¶Ë API£¨Í¬Ê±ÍÐ¹ÜÒÑ¹¹½¨µÄÇ°¶ËÒ³Ãæ£©
-rem  Æô¶¯Íê³Éºó×Ô¶¯´ò¿ªä¯ÀÀÆ÷·ÃÎÊ http://localhost:5080
+rem  Ä¬ÈÏ¼àÌý 0.0.0.0:5080£¨¾ÖÓòÍøÄÚÆäËûµçÄÔ¿ÉÍ¨¹ý http://<±¾»úIP>:5080 ·ÃÎÊ£©
+rem  ¿ÉÔÚ local-env.bat ÖÐÅäÖÃ LISTEN_HOST£¨Ä¬ÈÏ 0.0.0.0£©Óë LISTEN_PORT£¨Ä¬ÈÏ 5080£©
 rem  ¿ÉÑ¡²ÎÊý£º--no-browser Ö»Æô¶¯·þÎñ£¬²»´ò¿ªä¯ÀÀÆ÷
 rem ============================================================
 
@@ -16,8 +17,11 @@ set "MYSQLADMIN=%MYSQL_HOME%\bin\mysqladmin.exe"
 set "MYSQL_INI=%MYSQL_HOME%\my.ini"
 set "PUBLISH_DIR=%ROOT%dist\publish"
 set "LOG_DIR=%ROOT%logs"
-set "API_PORT=5080"
-set "API_URL=http://localhost:%API_PORT%"
+if not defined LISTEN_HOST set "LISTEN_HOST=0.0.0.0"
+if not defined LISTEN_PORT set "LISTEN_PORT=5080"
+set "API_PORT=%LISTEN_PORT%"
+set "API_URL=http://127.0.0.1:%API_PORT%"
+set "BIND_URL=http://%LISTEN_HOST%:%API_PORT%"
 set "OPEN_BROWSER=1"
 if /i "%~1"=="--no-browser" set "OPEN_BROWSER=0"
 
@@ -64,7 +68,7 @@ goto :wait_mysql
 
 rem ---------- 2) ºó¶Ë API£¨ÍÐ¹ÜÇ°¶Ë¾²Ì¬Ò³Ãæ£© ----------
 echo.
-echo [2/3] ¼ì²éºó¶Ë·þÎñ£¨%API_URL%£©...
+echo [2/3] ¼ì²éºó¶Ë·þÎñ£¨%BIND_URL%£©...
 call :check_api
 if "%API_UP%"=="1" (
     echo        ºó¶Ë·þÎñÒÑÔÚÔËÐÐ¡£
@@ -90,6 +94,11 @@ if not exist "%ROOT%local-env.bat" (
     goto :fail
 )
 call "%ROOT%local-env.bat"
+if not defined LISTEN_HOST set "LISTEN_HOST=0.0.0.0"
+if not defined LISTEN_PORT set "LISTEN_PORT=5080"
+set "API_PORT=%LISTEN_PORT%"
+set "API_URL=http://127.0.0.1:%API_PORT%"
+set "BIND_URL=http://%LISTEN_HOST%:%API_PORT%"
 if not defined ConnectionStrings__Default (
     echo [´íÎó] local-env.bat ÖÐÎ´ÉèÖÃ ConnectionStrings__Default¡£
     goto :fail
@@ -100,13 +109,16 @@ if not defined Jwt__Secret (
 )
 
 set "ASPNETCORE_ENVIRONMENT=Development"
-set "ASPNETCORE_URLS=http://localhost:%API_PORT%"
+set "ASPNETCORE_URLS=%BIND_URL%"
 set "Database__AutoMigrate=true"
 set "Database__SeedDemoData=true"
 set "Database__BackupBeforeMigrate=true"
 set "Database__BackupDirectory=%ROOT%backups"
 set "Attachments__UploadDirectory=%ROOT%uploads"
 set "BootstrapAdmin__Enabled=false"
+
+call :check_api
+if "%API_UP%"=="1" goto :api_ok
 
 del /q "%LOG_DIR%\api.log" "%LOG_DIR%\api.err.log" "%LOG_DIR%\api.pid" >nul 2>&1
 powershell -NoProfile -WindowStyle Hidden -Command "$p = Start-Process -FilePath 'dotnet' -ArgumentList 'RdCenter.Api.dll' -WorkingDirectory $env:PUBLISH_DIR -WindowStyle Hidden -RedirectStandardOutput (Join-Path $env:LOG_DIR 'api.log') -RedirectStandardError (Join-Path $env:LOG_DIR 'api.err.log') -PassThru; Set-Content -Path (Join-Path $env:LOG_DIR 'api.pid') -Value $p.Id"
@@ -136,7 +148,8 @@ if "%OPEN_BROWSER%"=="1" (
     echo [3/3] ÒÑÌø¹ý´ò¿ªä¯ÀÀÆ÷£¨--no-browser£©¡£
 )
 echo.
-echo ÏµÍ³ÒÑ¾ÍÐ÷£º%API_URL%
+echo ÏµÍ³ÒÑ¾ÍÐ÷£¨·þÎñ¼àÌý %BIND_URL%£©
+call :print_lan_urls
 echo Êý¾Ý±£»¤£ºÉý¼¶½öÖ´ÐÐÔöÁ¿Ç¨ÒÆ£¬Ç¨ÒÆÇ°×Ô¶¯±¸·Ýµ½ backups\ Ä¿Â¼£»ÒÑÓÐ³ÉÔ±/ÈÎÎñ/¹¤Ê±/»áÒéÊý¾Ý²»»á±»Çå¿Õ»ò¸²¸Ç¡£
 echo ¸½¼þ´æ´¢£º%ROOT%uploads\ Ä¿Â¼£¨Éý¼¶²»»áÉ¾³ý£»ÇëÓëÊý¾Ý¿â±¸·ÝÒ»²¢±£Áô£©¡£
 echo ÑÝÊ¾ÕËºÅ£¨½ö¿Õ¿âÊ×´Î³õÊ¼»¯Ê±Ð´Èë£©£ºadmin / manager / alice / hwmanager µÈ£¬ÃÜÂë¾ùÎª Demo@123
@@ -144,6 +157,19 @@ echo ËµÃ÷£ººó¶Ë API Í¬Ê±ÍÐ¹ÜÇ°¶ËÒ³Ãæ£¬ÎÞÐèµ¥¶ÀÆô¶¯ Vite£»¹Ø±Õ±¾´°¿Ú²»»áÍ£Ö¹·þÎñ¡
 echo Í£Ö¹·þÎñ£ºË«»÷ÔËÐÐ stop-system.bat
 echo.
 ping -n 7 127.0.0.1 >nul
+exit /b 0
+
+:print_lan_urls
+if not "%LISTEN_HOST%"=="0.0.0.0" (
+    echo ·ÃÎÊµØÖ·£ºhttp://%LISTEN_HOST%:%API_PORT%
+    exit /b 0
+)
+set "LAN_IP_FILE=%LOG_DIR%\lan-ips.txt"
+del /q "%LAN_IP_FILE%" >nul 2>&1
+powershell -NoProfile -Command "$result = @(); foreach ($ni in [System.Net.NetworkInformation.NetworkInterface]::GetAllNetworkInterfaces()) { if ($ni.OperationalStatus -ne 'Up' -or $ni.NetworkInterfaceType -eq 'Loopback') { continue }; foreach ($ua in $ni.GetIPProperties().UnicastAddresses) { if ($ua.Address.AddressFamily -ne 'InterNetwork') { continue }; $ip = $ua.Address.IPAddressToString; if ($ip.StartsWith('127.') -or $ip.StartsWith('169.254.')) { continue }; $result += $ip } }; $result | Sort-Object -Unique | Set-Content -LiteralPath $env:LAN_IP_FILE -Encoding ASCII" >nul 2>&1
+if exist "%LAN_IP_FILE%" for /f "usebackq delims=" %%i in ("%LAN_IP_FILE%") do echo ¾ÖÓòÍø·ÃÎÊ£ºhttp://%%i:%API_PORT%
+if not exist "%LAN_IP_FILE%" echo ¾ÖÓòÍø·ÃÎÊ£ºhttp://^<±¾»ú¾ÖÓòÍøIP^>:%API_PORT%
+echo ±¾»ú·ÃÎÊ£º%API_URL%
 exit /b 0
 
 :check_api

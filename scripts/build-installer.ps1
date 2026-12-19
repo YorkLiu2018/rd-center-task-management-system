@@ -29,28 +29,41 @@ if ($issUpdated -ne $issText) {
 
 Push-Location $root
 try {
-    Write-Host '[1/4] Building frontend...'
+    Write-Host '[1/5] Building frontend...'
     Push-Location (Join-Path $root 'frontend')
     try {
         npm run build
         if ($LASTEXITCODE -ne 0) { throw "Frontend build failed with exit code $LASTEXITCODE" }
     } finally { Pop-Location }
 
-    Write-Host '[2/4] Copying frontend dist to API wwwroot...'
+    Write-Host '[2/5] Copying frontend dist to API wwwroot...'
     $wwwroot = Join-Path $root 'backend\src\RdCenter.Api\wwwroot'
     if (Test-Path -LiteralPath $wwwroot) { Remove-Item -LiteralPath $wwwroot -Recurse -Force }
     New-Item -ItemType Directory -Path $wwwroot | Out-Null
     Copy-Item -Path (Join-Path $root 'frontend\dist\*') -Destination $wwwroot -Recurse -Force
 
-    Write-Host '[3/4] Publishing self-contained Windows payload...'
+    Write-Host '[3/5] Publishing self-contained Windows payload...'
     $payload = Join-Path $root 'dist\installer-app'
     if (Test-Path -LiteralPath $payload) { Remove-Item -LiteralPath $payload -Recurse -Force }
     dotnet publish (Join-Path $root 'backend\src\RdCenter.Api\RdCenter.Api.csproj') -c Release -r win-x64 --self-contained true -o $payload --nologo
     if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed with exit code $LASTEXITCODE" }
 
-    Write-Host '[4/4] Compiling installer with Inno Setup...'
+    Write-Host '[4/5] Copying LAN deployment kit and building self-contained LAN zip...'
+    $deployRoot = Join-Path $root 'deploy'
+    $deployScriptsDest = Join-Path $payload 'deploy\scripts'
+    New-Item -ItemType Directory -Path $deployScriptsDest -Force | Out-Null
+    Copy-Item -Path (Join-Path $deployRoot '*.bat') -Destination $payload -Force
+    Copy-Item -Path (Join-Path $deployRoot 'deploy-config.example.ini') -Destination $payload -Force
+    Copy-Item -Path (Join-Path $deployRoot 'README-LAN-DEPLOY.txt') -Destination $payload -Force
+    Copy-Item -Path (Join-Path $deployRoot 'scripts\*.ps1') -Destination $deployScriptsDest -Force
+    $lanZip = Join-Path $root 'dist\rd-center-task-management-lan-win-x64.zip'
+    if (Test-Path -LiteralPath $lanZip) { Remove-Item -LiteralPath $lanZip -Force }
+    Compress-Archive -Path (Join-Path $payload '*') -DestinationPath $lanZip -Force
+
+    Write-Host '[5/5] Compiling installer with Inno Setup...'
     & $iscc (Join-Path $root 'installer\RdCenterTaskManagement.iss')
     if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
+    Write-Host "LAN package built: dist\rd-center-task-management-lan-win-x64.zip"
     Write-Host "Installer built: dist\RdCenterTaskManagement-Setup-$appVersion.exe"
 } finally {
     Pop-Location

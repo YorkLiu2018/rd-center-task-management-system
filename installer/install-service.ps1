@@ -198,6 +198,10 @@ try {
 
     $appDir = [string]$cfg.InstallDir
     $port = [int]$cfg.Port
+    $listenHost = '0.0.0.0'
+    if ($cfg.PSObject.Properties.Name -contains 'ListenHost' -and -not [string]::IsNullOrWhiteSpace([string]$cfg.ListenHost)) {
+        $listenHost = ([string]$cfg.ListenHost).Trim()
+    }
     $dbHost = [string]$cfg.DbHost
     $dbPort = [int]$cfg.DbPort
     $dbName = [string]$cfg.DbName
@@ -210,12 +214,13 @@ try {
     $adminPassword = [string]$cfg.AdminPassword
 
     $script:LogFile = Join-Path $appDir 'install.log'
-    Write-Log "Starting environment setup for RdCenter Task Management (port $port, database $dbName on $dbHost`:$dbPort)"
+    Write-Log "Starting environment setup for RdCenter Task Management (listen ${listenHost}:$port, database $dbName on $dbHost`:$dbPort)"
 
     if (-not (Test-Path -LiteralPath $appDir)) { throw "Install directory not found: $appDir" }
     $exePath = Join-Path $appDir 'RdCenter.Api.exe'
     if (-not (Test-Path -LiteralPath $exePath)) { throw "Application executable not found: $exePath" }
 
+    if ($listenHost -notmatch '^[A-Za-z0-9.\-]+$') { throw 'Listen host may contain only letters, digits, dots and hyphens (for example 0.0.0.0).' }
     if ($dbName -notmatch '^[A-Za-z0-9_]+$') { throw 'Database name may contain only letters, digits and underscore.' }
     if ($dbUser -notmatch '^[A-Za-z0-9_]+$') { throw 'Database user may contain only letters, digits and underscore.' }
     if ([string]::IsNullOrWhiteSpace($dbPassword) -or $dbPassword -match '[;''"\r\n]') { throw 'Database password is empty or contains unsupported characters (semicolon, quotes, newline).' }
@@ -281,7 +286,7 @@ FLUSH PRIVILEGES;
     $uploadDir = Get-UploadDirectory -ExistingPath $existingUploadDir
     $connString = "Server=$dbHost;Port=$dbPort;Database=$dbName;User=$dbUser;Password=$dbPassword;MaximumPoolSize=20;ConnectionTimeout=5;DefaultCommandTimeout=30;"
     $production = [ordered]@{
-        Urls = "http://0.0.0.0:$port"
+        Urls = "http://${listenHost}:$port"
         ConnectionStrings = [ordered]@{ Default = $connString }
         Jwt = [ordered]@{
             Issuer = 'RdCenter.TaskManagement'
@@ -360,7 +365,7 @@ FLUSH PRIVILEGES;
 
     # 5) Start service and wait for health
     Start-Service -Name $serviceName
-    $healthUrl = "http://localhost:$port/api/health"
+    $healthUrl = "http://127.0.0.1:$port/api/health"
     $healthy = $false
     for ($i = 0; $i -lt 75; $i++) {
         Start-Sleep -Seconds 1

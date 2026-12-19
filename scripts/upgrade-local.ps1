@@ -134,12 +134,20 @@ if (-not $SkipBuild) {
 # 4) 启动新版本（start-system 会加载 local-env.bat 并执行增量迁移；Database__SeedDemoData 仅在空库生效）
 if (-not $NoRestart) {
     Write-Host '[4/5] 启动新版本（自动执行增量迁移，已有数据保持不变）...'
+    $listenPort = 5080
+    $localEnvPath = Join-Path $root 'local-env.bat'
+    if (Test-Path -LiteralPath $localEnvPath) {
+        $envText = [System.IO.File]::ReadAllText($localEnvPath)
+        $portMatch = [regex]::Match($envText, '(?im)^\s*set\s+"?LISTEN_PORT=(\d+)')
+        if ($portMatch.Success) { $listenPort = [int]$portMatch.Groups[1].Value }
+    }
+    if ($env:LISTEN_PORT -match '^\d+$') { $listenPort = [int]$env:LISTEN_PORT }
     $bat = Join-Path $root 'start-system.bat'
     $p = Start-Process -FilePath 'cmd.exe' -ArgumentList @('/c', "`"$bat`" --no-browser") -Wait -PassThru -WindowStyle Hidden
     $healthy = $false
     for ($i = 0; $i -lt 60; $i++) {
         try {
-            $resp = Invoke-WebRequest -Uri 'http://localhost:5080/api/health' -UseBasicParsing -TimeoutSec 2
+            $resp = Invoke-WebRequest -Uri "http://127.0.0.1:$listenPort/api/health" -UseBasicParsing -TimeoutSec 2
             if ($resp.StatusCode -eq 200) { $healthy = $true; break }
         } catch { }
         Start-Sleep -Seconds 1
@@ -163,4 +171,5 @@ if ($regressions.Count -gt 0) {
 }
 Write-Host '升级完成：既有数据全部保留并通过前后数量校验。'
 Write-Host "数据库备份文件：$backupPath"
-Write-Host "登录地址：http://localhost:5080"
+Write-Host "本机登录地址：http://127.0.0.1:$listenPort"
+Write-Host "局域网访问：http://<本机局域网IP>:$listenPort（默认监听 0.0.0.0）"
