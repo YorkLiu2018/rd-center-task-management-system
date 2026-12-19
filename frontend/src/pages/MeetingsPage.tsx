@@ -9,7 +9,9 @@ import {
   Edit3,
   FileSpreadsheet,
   FileText,
+  List as ListIcon,
   MapPin,
+  PieChart,
   Plus,
   Search,
   SlidersHorizontal,
@@ -30,6 +32,7 @@ import type {
 } from '../api/types';
 import { AttachmentLinks } from '../components/AttachmentManager';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { MeetingAnalyticsPanel } from '../components/MeetingAnalyticsPanel';
 import { MeetingFormModal } from '../components/MeetingFormModal';
 import { MeetingTodoCreateModal } from '../components/MeetingTodoCreateModal';
 import { MeetingTodoEditModal } from '../components/MeetingTodoEditModal';
@@ -78,6 +81,7 @@ export function MeetingsPage() {
     { value: 'custom', label: t('任意时段') },
   ];
 
+  const [view, setView] = useState<'list' | 'report'>('list');
   const [granularity, setGranularity] = useState<LoadGranularity>('month');
   const initialRange = buildDefaultLoadRange('month', today);
   const [from, setFrom] = useState(initialRange.from);
@@ -157,7 +161,7 @@ export function MeetingsPage() {
   const meetingsQuery = useQuery({
     queryKey: ['meetings', 'list', { page, ...filters }],
     queryFn: () => meetingsApi.list({ page, pageSize: PAGE_SIZE, ...filters }),
-    enabled: !rangeError,
+    enabled: !rangeError && view === 'list',
     placeholderData: keepPreviousData,
   });
 
@@ -446,9 +450,29 @@ export function MeetingsPage() {
     <div className="page meetings-page">
       <PageHeader
         title={t('会议纪要')}
-        description={t('记录部门、科室、项目组及其它会议纪要与待办，待办可挂给成员或团队成员并在敏捷看板独立看板跟踪至关闭；支持按日 / 月 / 季 / 年 / 任意时段查询并导出 Excel、Word。')}
+        description={t('记录部门、科室、项目组及其它会议纪要与待办，待办可挂给成员或团队成员并在敏捷看板独立看板跟踪至关闭；支持按日 / 月 / 季 / 年 / 任意时段查询并导出 Excel、Word，切换「报表视图」可按筛选条件查看会议与待办分布。')}
         actions={
           <div className="report-export-actions">
+            <div className="segmented board-view-switch" role="group" aria-label={t('会议纪要视图')}>
+              <button
+                type="button"
+                className={`segmented-btn ${view === 'list' ? 'is-active' : ''}`}
+                onClick={() => setView('list')}
+                aria-pressed={view === 'list'}
+              >
+                <ListIcon size={14} aria-hidden="true" />
+                {t('会议列表')}
+              </button>
+              <button
+                type="button"
+                className={`segmented-btn ${view === 'report' ? 'is-active' : ''}`}
+                onClick={() => setView('report')}
+                aria-pressed={view === 'report'}
+              >
+                <PieChart size={14} aria-hidden="true" />
+                {t('报表视图')}
+              </button>
+            </div>
             <Button variant="primary" icon={<Plus size={16} />} onClick={() => setFormState({ open: true, target: null })}>
               {t('新建会议')}
             </Button>
@@ -557,9 +581,11 @@ export function MeetingsPage() {
             {t('清空筛选')}
           </Button>
         )}
-        <span className="filter-count">
-          {data ? t('共 {count} 条', { count: data.total }) : ''}
-        </span>
+        {view === 'list' && (
+          <span className="filter-count">
+            {data ? t('共 {count} 条', { count: data.total }) : ''}
+          </span>
+        )}
       </div>
 
       {advancedOpen && (
@@ -656,6 +682,8 @@ export function MeetingsPage() {
             }
           />
         </div>
+      ) : view === 'report' ? (
+        <MeetingAnalyticsPanel filters={filters} />
       ) : meetingsQuery.isLoading ? (
         <LoadingPane label={t('正在加载会议纪要…')} />
       ) : meetingsQuery.isError ? (

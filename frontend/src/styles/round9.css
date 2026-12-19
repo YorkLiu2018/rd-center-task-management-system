@@ -1,0 +1,40 @@
+/* ============================================================
+   第九轮：任务管理 / 会议纪要报表视图
+   ============================================================ */
+
+.analytics-kpis-single,
+.analytics-grid-single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.stacked-row-head {
+  gap: 10px;
+}
+
+.stacked-row-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stacked-row-total {
+  flex: 0 0 auto;
+}
+
+.report-export-actions .board-view-switch {
+  flex: 0 0 auto;
+}
+
+.tasks-page .board-head-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+@media (max-width: 760px) {
+  .tasks-page .board-head-actions,
+  .report-export-actions .board-view-switch {
+    width: 100%;
+  }
+}

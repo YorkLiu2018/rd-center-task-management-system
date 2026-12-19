@@ -123,6 +123,78 @@ export interface TaskItem {
   attachments?: Attachment[] | null;
 }
 
+export interface TaskStatusAnalytics {
+  total: number;
+  todo: number;
+  inProgress: number;
+  blocked: number;
+  done: number;
+  overdue: number;
+  active: number;
+}
+
+export interface TaskOverdueAnalytics {
+  overdue: number;
+  onTrack: number;
+  done: number;
+}
+
+export interface TaskDepartmentAnalytics {
+  departmentId: number;
+  departmentName: string;
+  total: number;
+  todo: number;
+  inProgress: number;
+  blocked: number;
+  done: number;
+}
+
+export interface TaskAssigneeAnalytics {
+  userId: number;
+  userName: string;
+  departmentName: string | null;
+  sectionName: string | null;
+  total: number;
+  todo: number;
+  inProgress: number;
+  blocked: number;
+  done: number;
+}
+
+export interface TaskProjectAnalytics {
+  key: string;
+  projectId: number | null;
+  projectLabel: string;
+  total: number;
+  todo: number;
+  inProgress: number;
+  blocked: number;
+  done: number;
+}
+
+export interface TaskAnalyticsResponse {
+  date: string;
+  departmentId: number | null;
+  departmentName: string | null;
+  sectionId: number | null;
+  sectionName: string | null;
+  assigneeId: number | null;
+  assigneeName: string | null;
+  projectId: number | null;
+  projectLabel: string | null;
+  keyword: string | null;
+  status: string | null;
+  statuses: string | null;
+  overdue: boolean | null;
+  dueFrom: string | null;
+  dueTo: string | null;
+  tasks: TaskStatusAnalytics;
+  overdueBreakdown: TaskOverdueAnalytics;
+  departments: TaskDepartmentAnalytics[];
+  assignees: TaskAssigneeAnalytics[];
+  projects: TaskProjectAnalytics[];
+}
+
 export interface PagedResult<T> {
   items: T[];
   page: number;
@@ -866,6 +938,74 @@ export interface MeetingQuery {
   keyword?: string;
   page?: number;
   pageSize?: number;
+}
+
+export interface MeetingTodoAnalytics {
+  total: number;
+  open: number;
+  inProgress: number;
+  done: number;
+  closed: number;
+  overdue: number;
+}
+
+export interface MeetingTypeAnalytics {
+  meetingType: MeetingType;
+  meetingTypeName: string;
+  count: number;
+  todoTotal: number;
+  todoOpen: number;
+  todoInProgress: number;
+  todoDone: number;
+  todoClosed: number;
+}
+
+export interface MeetingDepartmentAnalytics {
+  departmentId: number;
+  departmentName: string;
+  meetingCount: number;
+  todoTotal: number;
+  todoOpen: number;
+  todoInProgress: number;
+  todoDone: number;
+  todoClosed: number;
+}
+
+export interface MeetingAssigneeAnalytics {
+  assigneeId: number;
+  assigneeName: string;
+  departmentName: string | null;
+  sectionName: string | null;
+  todoTotal: number;
+  todoOpen: number;
+  todoInProgress: number;
+  todoDone: number;
+  todoClosed: number;
+}
+
+export interface MeetingAnalyticsResponse {
+  from: string;
+  to: string;
+  departmentId: number | null;
+  departmentName: string | null;
+  sectionId: number | null;
+  sectionName: string | null;
+  projectId: number | null;
+  projectLabel: string | null;
+  assigneeId: number | null;
+  assigneeName: string | null;
+  meetingType: MeetingType | null;
+  meetingTypeName: string | null;
+  todoStatus: MeetingTodoStatus | null;
+  keyword: string | null;
+  meetingTotal: number;
+  typeCount: number;
+  departmentCount: number;
+  projectCount: number;
+  todos: MeetingTodoAnalytics;
+  types: MeetingTypeAnalytics[];
+  departments: MeetingDepartmentAnalytics[];
+  assignees: MeetingAssigneeAnalytics[];
 }
 
 export interface SaveMeetingTodoPayload {

@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronDown, ChevronUp, Clock3, Edit3, Eye, GitBranch, Plus, Search, SlidersHorizontal, Trash2, X } from 'lucide-react';
+import { ChevronDown, ChevronUp, Clock3, Edit3, Eye, GitBranch, List as ListIcon, PieChart, Plus, Search, SlidersHorizontal, Trash2, X } from 'lucide-react';
 import { getErrorMessage } from '../api/client';
 import { departmentsApi, projectsApi, tasksApi } from '../api/endpoints';
 import type { TaskItem, TaskStatus, UserOption } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { TaskAnalyticsPanel } from '../components/TaskAnalyticsPanel';
 import { TaskDetailModal } from '../components/TaskDetailModal';
 import { TaskFormModal } from '../components/TaskFormModal';
 import { useToast } from '../components/Toast';
@@ -28,6 +29,7 @@ export function TasksPage() {
   const toast = useToast();
   const queryClient = useQueryClient();
 
+  const [view, setView] = useState<'list' | 'report'>('list');
   const [page, setPage] = useState(1);
   const [keyword, setKeyword] = useState('');
   const keywordDebounced = useDebouncedValue(keyword.trim(), 300);
@@ -110,7 +112,7 @@ export function TasksPage() {
     queryKey: ['tasks', 'list', { page, ...queryFilters }],
     queryFn: () => tasksApi.list({ page, pageSize: PAGE_SIZE, ...queryFilters }),
     placeholderData: keepPreviousData,
-    enabled: !dueRangeError,
+    enabled: !dueRangeError && view === 'list',
   });
 
   const deleteMutation = useMutation({
@@ -194,11 +196,33 @@ export function TasksPage() {
     <div className="page tasks-page">
       <PageHeader
         title={t('任务管理')}
-        description={t('把任务分派清楚，状态流转留痕。支持标题 / 描述 / 负责人 / 部门 / 科室 / 项目的模糊查询与多条件高级筛选；实际工时只来自工时日志。')}
+        description={t('把任务分派清楚，状态流转留痕。支持标题 / 描述 / 负责人 / 部门 / 科室 / 项目的模糊查询与多条件高级筛选；切换「报表视图」可按筛选结果查看任务数量、状态与分布。实际工时只来自工时日志。')}
         actions={
-          <Button variant="primary" icon={<Plus size={16} />} onClick={openNewTask}>
-            {t('新建任务')}
-          </Button>
+          <div className="board-head-actions">
+            <div className="segmented board-view-switch" role="group" aria-label={t('任务管理视图')}>
+              <button
+                type="button"
+                className={`segmented-btn ${view === 'list' ? 'is-active' : ''}`}
+                onClick={() => setView('list')}
+                aria-pressed={view === 'list'}
+              >
+                <ListIcon size={14} aria-hidden="true" />
+                {t('任务列表')}
+              </button>
+              <button
+                type="button"
+                className={`segmented-btn ${view === 'report' ? 'is-active' : ''}`}
+                onClick={() => setView('report')}
+                aria-pressed={view === 'report'}
+              >
+                <PieChart size={14} aria-hidden="true" />
+                {t('报表视图')}
+              </button>
+            </div>
+            <Button variant="primary" icon={<Plus size={16} />} onClick={openNewTask}>
+              {t('新建任务')}
+            </Button>
+          </div>
         }
       />
 
@@ -261,9 +285,11 @@ export function TasksPage() {
             {t('清空筛选')}
           </Button>
         )}
-        <span className="filter-count">
-          {tasksQuery.data ? t('共 {count} 项', { count: tasksQuery.data.total }) : t('加载中…')}
-        </span>
+        {view === 'list' && (
+          <span className="filter-count">
+            {tasksQuery.data ? t('共 {count} 项', { count: tasksQuery.data.total }) : t('加载中…')}
+          </span>
+        )}
       </div>
 
       {advancedOpen && (
@@ -404,6 +430,8 @@ export function TasksPage() {
             }
           />
         </div>
+      ) : view === 'report' ? (
+        <TaskAnalyticsPanel filters={queryFilters} />
       ) : tasksQuery.isLoading ? (
         <LoadingPane label={t('正在加载任务列表…')} />
       ) : tasksQuery.isError ? (

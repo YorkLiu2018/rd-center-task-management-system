@@ -386,6 +386,196 @@ public sealed class MeetingService
             ownDtos, directDtos, indirectDtos, minuteBriefs);
     }
 
+    /// <summary>
+    /// 会议纪要报表视图：复用列表的时间粒度 / 日期区间 / 会议类型 / 部门 / 科室 / 项目 / 待办负责人 / 待办状态 / 关键词筛选，
+    /// 动态汇总会议数量、待办状态分布以及按会议类型 / 部门 / 待办负责人的分布。
+    /// </summary>
+    public async Task<MeetingAnalyticsResponse> GetAnalyticsAsync(MeetingQueryParams q, Actor actor, CancellationToken ct)
+    {
+        await _db.RequireActiveUserAsync(actor, ct);
+        var (start, end, _, _) = NormalizeRange(q.Granularity, q.From, q.To);
+        ValidateFilters(q);
+        await _meetingTypes.EnsureFilterTypeAsync(q.MeetingType, ct);
+
+        var today = _clock.Today;
+        var assigneeFilter = q.AssigneeId;
+        var todoStatusFilter = NormalizeTodoStatus(q.TodoStatus);
+        var query = ApplyFilters(_db.MeetingMinutes.AsNoTracking(), q, start, end);
+
+        var raw = await query
+            .Select(m => new
+            {
+                m.MeetingType,
+                m.DepartmentId,
+                DepartmentName = m.Department != null ? m.Department.Name : string.Empty,
+                m.ProjectId,
+                Todos = m.Todos
+                    .Where(t => (!assigneeFilter.HasValue || t.AssigneeId == assigneeFilter.Value)
+                        && (todoStatusFilter == null || t.Status == todoStatusFilter))
+                    .Select(t => new
+                    {
+                        t.Status,
+                        t.DueDate,
+                        t.AssigneeId,
+                        AssigneeName = t.Assignee != null ? t.Assignee.Name : string.Empty,
+                        AssigneeDepartmentName = t.Assignee != null && t.Assignee.Department != null ? t.Assignee.Department.Name : null,
+                        AssigneeSectionName = t.Assignee != null && t.Assignee.Section != null ? t.Assignee.Section.Name : null,
+                    })
+                    .ToList(),
+            })
+            .ToListAsync(ct);
+
+        var allTodos = raw.SelectMany(m => m.Todos).ToList();
+        var todoSummary = new MeetingTodoAnalyticsDto(
+            allTodos.Count,
+            allTodos.Count(t => t.Status == MeetingTodoStatuses.Open),
+            allTodos.Count(t => t.Status == MeetingTodoStatuses.InProgress),
+            allTodos.Count(t => t.Status == MeetingTodoStatuses.Done),
+            allTodos.Count(t => t.Status == MeetingTodoStatuses.Closed),
+            allTodos.Count(t => t.DueDate.HasValue && t.DueDate.Value < today
+                && t.Status is not (MeetingTodoStatuses.Done or MeetingTodoStatuses.Closed)));
+
+        var typeNames = await _meetingTypes.GetNameMapAsync(ct);
+        var typeCodeFilter = string.IsNullOrWhiteSpace(q.MeetingType) ? null : q.MeetingType.Trim().ToLowerInvariant();
+        var typeRows = raw
+            .GroupBy(m => m.MeetingType)
+            .Select(g =>
+            {
+                var todos = g.SelectMany(m => m.Todos).ToList();
+                return new MeetingTypeAnalyticsDto(
+                    g.Key,
+                    ResolveTypeName(typeNames, g.Key),
+                    g.Count(),
+                    todos.Count,
+                    todos.Count(t => t.Status == MeetingTodoStatuses.Open),
+                    todos.Count(t => t.Status == MeetingTodoStatuses.InProgress),
+                    todos.Count(t => t.Status == MeetingTodoStatuses.Done),
+                    todos.Count(t => t.Status == MeetingTodoStatuses.Closed));
+            })
+            .ToList();
+        if (typeCodeFilter is not null && typeRows.All(t => t.MeetingType != typeCodeFilter) && typeNames.ContainsKey(typeCodeFilter))
+        {
+            typeRows.Add(new MeetingTypeAnalyticsDto(
+                typeCodeFilter, ResolveTypeName(typeNames, typeCodeFilter), 0, 0, 0, 0, 0, 0));
+        }
+        typeRows = typeRows
+            .OrderByDescending(t => t.Count)
+            .ThenBy(t => t.MeetingTypeName)
+            .ThenBy(t => t.MeetingType)
+            .ToList();
+
+        var departmentRows = raw
+            .GroupBy(m => new { m.DepartmentId, m.DepartmentName })
+            .Select(g =>
+            {
+                var todos = g.SelectMany(m => m.Todos).ToList();
+                return new MeetingDepartmentAnalyticsDto(
+                    g.Key.DepartmentId, g.Key.DepartmentName,
+                    g.Count(),
+                    todos.Count,
+                    todos.Count(t => t.Status == MeetingTodoStatuses.Open),
+                    todos.Count(t => t.Status == MeetingTodoStatuses.InProgress),
+                    todos.Count(t => t.Status == MeetingTodoStatuses.Done),
+                    todos.Count(t => t.Status == MeetingTodoStatuses.Closed));
+            })
+            .OrderByDescending(d => d.MeetingCount)
+            .ThenBy(d => d.DepartmentName)
+            .ThenBy(d => d.DepartmentId)
+            .ToList();
+
+        var assigneeRows = allTodos
+            .GroupBy(t => t.AssigneeId)
+            .Select(g =>
+            {
+                var first = g.First();
+                return new MeetingAssigneeAnalyticsDto(
+                    g.Key, first.AssigneeName, first.AssigneeDepartmentName, first.AssigneeSectionName,
+                    g.Count(),
+                    g.Count(t => t.Status == MeetingTodoStatuses.Open),
+                    g.Count(t => t.Status == MeetingTodoStatuses.InProgress),
+                    g.Count(t => t.Status == MeetingTodoStatuses.Done),
+                    g.Count(t => t.Status == MeetingTodoStatuses.Closed));
+            })
+            .ToList();
+        string? assigneeName = null;
+        if (assigneeFilter.HasValue)
+        {
+            var selectedUser = await _db.Users.AsNoTracking()
+                .Where(u => u.Id == assigneeFilter.Value)
+                .Select(u => new
+                {
+                    u.Id,
+                    u.Name,
+                    DepartmentName = u.Department != null ? u.Department.Name : null,
+                    SectionName = u.Section != null ? u.Section.Name : null,
+                })
+                .FirstOrDefaultAsync(ct);
+            if (selectedUser is not null)
+            {
+                assigneeName = selectedUser.Name;
+                if (assigneeRows.All(a => a.AssigneeId != selectedUser.Id))
+                {
+                    assigneeRows.Add(new MeetingAssigneeAnalyticsDto(
+                        selectedUser.Id, selectedUser.Name, selectedUser.DepartmentName, selectedUser.SectionName,
+                        0, 0, 0, 0, 0));
+                }
+            }
+        }
+        assigneeRows = assigneeRows
+            .OrderByDescending(a => a.TodoTotal)
+            .ThenBy(a => a.AssigneeName)
+            .ThenBy(a => a.AssigneeId)
+            .ToList();
+
+        string? departmentName = null;
+        if (q.DepartmentId.HasValue)
+        {
+            departmentName = await _db.Departments.AsNoTracking()
+                .Where(d => d.Id == q.DepartmentId.Value).Select(d => d.Name).FirstOrDefaultAsync(ct);
+        }
+        string? sectionName = null;
+        if (q.SectionId.HasValue)
+        {
+            sectionName = await _db.Sections.AsNoTracking()
+                .Where(s => s.Id == q.SectionId.Value).Select(s => s.Name).FirstOrDefaultAsync(ct);
+        }
+        string? projectLabel = null;
+        if (q.ProjectId.HasValue)
+        {
+            var project = await _db.Projects.AsNoTracking()
+                .Where(p => p.Id == q.ProjectId.Value)
+                .Select(p => new { p.CustomerName, p.ProjectCode, p.ProjectNumber })
+                .FirstOrDefaultAsync(ct);
+            if (project is not null)
+            {
+                projectLabel = JoinMeetingProjectLabel(project.CustomerName, project.ProjectCode, project.ProjectNumber);
+            }
+        }
+        var meetingTypeName = typeCodeFilter is null ? null : ResolveTypeName(typeNames, typeCodeFilter);
+        var projectCount = raw.Where(m => m.ProjectId.HasValue).Select(m => m.ProjectId!.Value).Distinct().Count();
+
+        return new MeetingAnalyticsResponse(
+            start, end,
+            q.DepartmentId, departmentName,
+            q.SectionId, sectionName,
+            q.ProjectId, projectLabel,
+            q.AssigneeId, assigneeName,
+            typeCodeFilter, meetingTypeName,
+            todoStatusFilter,
+            string.IsNullOrWhiteSpace(q.Keyword) ? null : q.Keyword.Trim(),
+            raw.Count,
+            typeRows.Count(t => t.Count > 0),
+            departmentRows.Count,
+            projectCount,
+            todoSummary,
+            typeRows,
+            departmentRows,
+            assigneeRows);
+    }
+
+    private static string JoinMeetingProjectLabel(string? customer, string? code, string? number) =>
+        string.Join(" · ", new[] { customer, code, number }.Where(x => !string.IsNullOrWhiteSpace(x)));
+
     public async Task<MeetingExportFile> ExportAsync(MeetingQueryParams q, string? format, string? lang, Actor actor, CancellationToken ct)
     {
         var viewer = await _db.RequireActiveUserAsync(actor, ct);

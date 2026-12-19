@@ -38,6 +38,24 @@ public sealed class MeetingsController : ControllerBase
     public async Task<ActionResult<MeetingTodoBoardResponse>> TodoBoard(long userId, CancellationToken ct) =>
         Ok(await _meetings.GetTodoBoardAsync(userId, User.GetActor(), ct));
 
+    /// <summary>会议纪要报表视图：复用列表的时间区间 / 类型 / 部门 / 科室 / 项目 / 待办负责人 / 待办状态 / 关键词筛选动态汇总。</summary>
+    [HttpGet("analytics")]
+    public async Task<ActionResult<MeetingAnalyticsResponse>> Analytics(
+        [FromQuery] string? granularity = "custom",
+        [FromQuery] DateOnly? from = null,
+        [FromQuery] DateOnly? to = null,
+        [FromQuery] string? meetingType = null,
+        [FromQuery] long? departmentId = null,
+        [FromQuery] long? sectionId = null,
+        [FromQuery] long? projectId = null,
+        [FromQuery] long? assigneeId = null,
+        [FromQuery] string? todoStatus = null,
+        [FromQuery] string? keyword = null,
+        CancellationToken ct = default) =>
+        Ok(await _meetings.GetAnalyticsAsync(
+            new MeetingQueryParams(granularity, from, to, meetingType, departmentId, sectionId, projectId,
+                assigneeId, todoStatus, keyword, 1, 100), User.GetActor(), ct));
+
     [HttpGet("export")]
     public async Task<IActionResult> Export(
         [FromQuery] string? format = "xlsx",

@@ -31,7 +31,7 @@ public sealed class TaskService
         var page = Math.Max(1, q.Page);
         var pageSize = Math.Clamp(q.PageSize, 1, 100);
 
-        var query = _db.Tasks.AsNoTracking()
+        var query = ApplyFilters(_db.Tasks.AsNoTracking(), q)
             .Include(t => t.Assignee)
             .Include(t => t.Department)
             .Include(t => t.Section)
@@ -39,6 +39,207 @@ public sealed class TaskService
             .Include(t => t.ParentTask)
             .AsQueryable();
 
+        var total = await query.CountAsync(ct);
+        var rows = await query
+            .OrderByDescending(t => t.UpdatedAt)
+            .ThenByDescending(t => t.Id)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync(ct);
+
+        var now = _clock.UtcNow;
+        var attachmentsMap = await _attachments.LoadForEntitiesAsync(
+            AttachmentEntityTypes.Task, rows.Select(t => t.Id).ToList(), ct);
+        var items = rows.Select(t => Map(t, now, null, AttachmentsFor(attachmentsMap, t.Id))).ToList();
+        return new PagedResult<TaskDto>(items, page, pageSize, total);
+    }
+
+    /// <summary>
+    /// 任务管理报表视图：复用列表同一套筛选条件（含关键词 / 负责人 / 部门 / 科室 / 项目 / 状态 / 截止日期 / 逾期），
+    /// 汇总任务状态、逾期情况以及按部门 / 负责人 / 项目的任务分布。
+    /// </summary>
+    public async Task<TaskAnalyticsResponse> GetAnalyticsAsync(TaskQueryParams q, CancellationToken ct)
+    {
+        var today = _clock.Today;
+        var query = ApplyFilters(_db.Tasks.AsNoTracking(), q);
+
+        var summary = await query
+            .GroupBy(_ => 1)
+            .Select(g => new TaskStatusAnalyticsDto(
+                g.Count(),
+                g.Count(t => t.Status == TaskStatuses.Todo),
+                g.Count(t => t.Status == TaskStatuses.InProgress),
+                g.Count(t => t.Status == TaskStatuses.Blocked),
+                g.Count(t => t.Status == TaskStatuses.Done),
+                g.Count(t => t.Status != TaskStatuses.Done && t.DueDate < today),
+                g.Count(t => t.Status != TaskStatuses.Done)))
+            .FirstOrDefaultAsync(ct) ?? new TaskStatusAnalyticsDto(0, 0, 0, 0, 0, 0, 0);
+
+        var overdueBreakdown = new TaskOverdueAnalyticsDto(
+            summary.Overdue,
+            Math.Max(0, summary.Active - summary.Overdue),
+            summary.Done);
+
+        // 筛选条件名称（用于前端展示当前范围）
+        string? departmentName = null;
+        string? sectionName = null;
+        string? assigneeName = null;
+        string? projectLabel = null;
+        long? selectedAssigneeDepartmentId = null;
+
+        if (q.DepartmentId.HasValue)
+        {
+            departmentName = await _db.Departments.AsNoTracking()
+                .Where(d => d.Id == q.DepartmentId.Value).Select(d => d.Name).FirstOrDefaultAsync(ct);
+        }
+        if (q.SectionId.HasValue)
+        {
+            sectionName = await _db.Sections.AsNoTracking()
+                .Where(s => s.Id == q.SectionId.Value).Select(s => s.Name).FirstOrDefaultAsync(ct);
+        }
+        if (q.AssigneeId.HasValue)
+        {
+            var selectedUser = await _db.Users.AsNoTracking()
+                .Where(u => u.Id == q.AssigneeId.Value)
+                .Select(u => new { u.Name, u.DepartmentId })
+                .FirstOrDefaultAsync(ct);
+            assigneeName = selectedUser?.Name;
+            selectedAssigneeDepartmentId = selectedUser?.DepartmentId;
+        }
+        if (q.ProjectId.HasValue)
+        {
+            var selectedProject = await _db.Projects.AsNoTracking()
+                .Where(p => p.Id == q.ProjectId.Value)
+                .Select(p => new { p.CustomerName, p.ProjectCode, p.ProjectNumber })
+                .FirstOrDefaultAsync(ct);
+            if (selectedProject is not null)
+            {
+                projectLabel = JoinProjectLabel(selectedProject.CustomerName, selectedProject.ProjectCode, selectedProject.ProjectNumber);
+            }
+        }
+
+        var deptGroups = await query
+            .GroupBy(t => t.DepartmentId)
+            .Select(g => new
+            {
+                DepartmentId = g.Key,
+                Total = g.Count(),
+                Todo = g.Count(t => t.Status == TaskStatuses.Todo),
+                InProgress = g.Count(t => t.Status == TaskStatuses.InProgress),
+                Blocked = g.Count(t => t.Status == TaskStatuses.Blocked),
+                Done = g.Count(t => t.Status == TaskStatuses.Done),
+            })
+            .ToListAsync(ct);
+
+        var deptIds = deptGroups.Select(x => x.DepartmentId).Distinct().ToList();
+        if (q.DepartmentId.HasValue && !deptIds.Contains(q.DepartmentId.Value)) deptIds.Add(q.DepartmentId.Value);
+        if (selectedAssigneeDepartmentId.HasValue && !deptIds.Contains(selectedAssigneeDepartmentId.Value)) deptIds.Add(selectedAssigneeDepartmentId.Value);
+        var departments = await _db.Departments.AsNoTracking()
+            .Where(d => deptIds.Contains(d.Id))
+            .OrderBy(d => d.SortOrder).ThenBy(d => d.Id)
+            .Select(d => new { d.Id, d.Name })
+            .ToListAsync(ct);
+        var deptMap = deptGroups.ToDictionary(x => x.DepartmentId);
+        var departmentRows = departments.Select(d =>
+        {
+            deptMap.TryGetValue(d.Id, out var g);
+            return new TaskDepartmentAnalyticsDto(
+                d.Id, d.Name,
+                g?.Total ?? 0, g?.Todo ?? 0, g?.InProgress ?? 0, g?.Blocked ?? 0, g?.Done ?? 0);
+        }).ToList();
+
+        var userGroups = await query
+            .GroupBy(t => t.AssigneeId)
+            .Select(g => new
+            {
+                UserId = g.Key,
+                Total = g.Count(),
+                Todo = g.Count(t => t.Status == TaskStatuses.Todo),
+                InProgress = g.Count(t => t.Status == TaskStatuses.InProgress),
+                Blocked = g.Count(t => t.Status == TaskStatuses.Blocked),
+                Done = g.Count(t => t.Status == TaskStatuses.Done),
+            })
+            .ToListAsync(ct);
+        var userIds = userGroups.Select(x => x.UserId).Distinct().ToList();
+        if (q.AssigneeId.HasValue && !userIds.Contains(q.AssigneeId.Value)) userIds.Add(q.AssigneeId.Value);
+        var users = await _db.Users.AsNoTracking()
+            .Where(u => userIds.Contains(u.Id))
+            .Select(u => new
+            {
+                u.Id,
+                u.Name,
+                DepartmentName = u.Department != null ? u.Department.Name : null,
+                SectionName = u.Section != null ? u.Section.Name : null,
+            })
+            .ToListAsync(ct);
+        var userMap = userGroups.ToDictionary(x => x.UserId);
+        var assigneeRows = users.Select(u =>
+        {
+            userMap.TryGetValue(u.Id, out var g);
+            return new TaskAssigneeAnalyticsDto(
+                u.Id, u.Name, u.DepartmentName, u.SectionName,
+                g?.Total ?? 0, g?.Todo ?? 0, g?.InProgress ?? 0, g?.Blocked ?? 0, g?.Done ?? 0);
+        })
+            .OrderByDescending(r => r.Total)
+            .ThenBy(r => r.UserName)
+            .ThenBy(r => r.UserId)
+            .ToList();
+
+        var projectGroups = await query
+            .GroupBy(t => t.ProjectId)
+            .Select(g => new
+            {
+                ProjectId = g.Key,
+                Total = g.Count(),
+                Todo = g.Count(t => t.Status == TaskStatuses.Todo),
+                InProgress = g.Count(t => t.Status == TaskStatuses.InProgress),
+                Blocked = g.Count(t => t.Status == TaskStatuses.Blocked),
+                Done = g.Count(t => t.Status == TaskStatuses.Done),
+            })
+            .ToListAsync(ct);
+        var projectIds = projectGroups.Where(x => x.ProjectId.HasValue).Select(x => x.ProjectId!.Value).Distinct().ToList();
+        if (q.ProjectId.HasValue && !projectIds.Contains(q.ProjectId.Value)) projectIds.Add(q.ProjectId.Value);
+        var projects = await _db.Projects.AsNoTracking()
+            .Where(p => projectIds.Contains(p.Id))
+            .Select(p => new { p.Id, p.CustomerName, p.ProjectCode, p.ProjectNumber })
+            .ToListAsync(ct);
+        var projectNameMap = projects.ToDictionary(p => p.Id, p => JoinProjectLabel(p.CustomerName, p.ProjectCode, p.ProjectNumber));
+        var projectGroupMap = projectGroups.Where(x => x.ProjectId.HasValue).ToDictionary(x => x.ProjectId!.Value);
+        var noProjectGroup = projectGroups.FirstOrDefault(x => !x.ProjectId.HasValue);
+        var projectKeys = projectGroups.Select(x => x.ProjectId).ToList();
+        if (q.ProjectId.HasValue && !projectKeys.Contains(q.ProjectId.Value)) projectKeys.Add(q.ProjectId.Value);
+        var projectRows = projectKeys.Select(projectId =>
+        {
+            var g = projectId.HasValue
+                ? (projectGroupMap.TryGetValue(projectId.Value, out var matched) ? matched : null)
+                : noProjectGroup;
+            var key = projectId.HasValue ? $"p-{projectId.Value}" : "none";
+            var label = projectId.HasValue
+                ? projectNameMap.GetValueOrDefault(projectId.Value, $"#{projectId.Value}")
+                : "未关联项目";
+            return new TaskProjectAnalyticsDto(
+                key, projectId, label,
+                g?.Total ?? 0, g?.Todo ?? 0, g?.InProgress ?? 0, g?.Blocked ?? 0, g?.Done ?? 0);
+        })
+            .OrderByDescending(r => r.Total)
+            .ThenBy(r => r.ProjectId.HasValue ? 0 : 1)
+            .ThenBy(r => r.ProjectLabel)
+            .ToList();
+
+        return new TaskAnalyticsResponse(
+            today,
+            q.DepartmentId, departmentName,
+            q.SectionId, sectionName,
+            q.AssigneeId, assigneeName,
+            q.ProjectId, projectLabel,
+            string.IsNullOrWhiteSpace(q.Keyword) ? null : q.Keyword.Trim(),
+            q.Status, q.Statuses, q.Overdue, q.DueFrom, q.DueTo,
+            summary, overdueBreakdown,
+            departmentRows, assigneeRows, projectRows);
+    }
+
+    private IQueryable<TaskItem> ApplyFilters(IQueryable<TaskItem> query, TaskQueryParams q)
+    {
         if (q.AssigneeId.HasValue) query = query.Where(t => t.AssigneeId == q.AssigneeId.Value);
         if (q.DepartmentId.HasValue) query = query.Where(t => t.DepartmentId == q.DepartmentId.Value);
         if (q.SectionId.HasValue) query = query.Where(t => t.SectionId == q.SectionId.Value);
@@ -109,21 +310,11 @@ public sealed class TaskService
                 ? query.Where(t => t.Status != TaskStatuses.Done && t.DueDate < today)
                 : query.Where(t => t.Status == TaskStatuses.Done || t.DueDate >= today);
         }
-
-        var total = await query.CountAsync(ct);
-        var rows = await query
-            .OrderByDescending(t => t.UpdatedAt)
-            .ThenByDescending(t => t.Id)
-            .Skip((page - 1) * pageSize)
-            .Take(pageSize)
-            .ToListAsync(ct);
-
-        var now = _clock.UtcNow;
-        var attachmentsMap = await _attachments.LoadForEntitiesAsync(
-            AttachmentEntityTypes.Task, rows.Select(t => t.Id).ToList(), ct);
-        var items = rows.Select(t => Map(t, now, null, AttachmentsFor(attachmentsMap, t.Id))).ToList();
-        return new PagedResult<TaskDto>(items, page, pageSize, total);
+        return query;
     }
+
+    private static string JoinProjectLabel(string? customer, string? code, string? number) =>
+        string.Join(" · ", new[] { customer, code, number }.Where(x => !string.IsNullOrWhiteSpace(x)));
 
     public async Task<TaskDto> GetAsync(long id, CancellationToken ct)
     {

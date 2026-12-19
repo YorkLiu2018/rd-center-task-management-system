@@ -24,6 +24,7 @@ import type {
   BatchConfigChanges,
   BatchUpdateResponse,
   BatchUserUpdatePayload,
+  MeetingAnalyticsResponse,
   MeetingMinute,
   MeetingQuery,
   MeetingTodo,
@@ -44,6 +45,7 @@ import type {
   ResetPasswordResult,
   Section,
   SectionAdmin,
+  TaskAnalyticsResponse,
   TaskItem,
   TrendGranularity,
   UpdateUserPayload,
@@ -208,27 +210,35 @@ export interface TaskQuery {
   pageSize?: number;
 }
 
+function taskQueryParams(params: TaskQuery): Record<string, QueryValue> {
+  return {
+    assigneeId: params.assigneeId,
+    departmentId: params.departmentId,
+    sectionId: params.sectionId,
+    status: params.status,
+    statuses: params.statuses,
+    search: params.search,
+    keyword: params.keyword,
+    assigneeKeyword: params.assigneeKeyword,
+    departmentKeyword: params.departmentKeyword,
+    dueFrom: params.dueFrom,
+    dueTo: params.dueTo,
+    overdue: params.overdue,
+    projectId: params.projectId,
+  };
+}
+
 export const tasksApi = {
   list: (params: TaskQuery = {}) =>
     api<PagedResult<TaskItem>>(
       `/tasks${qs({
-        assigneeId: params.assigneeId,
-        departmentId: params.departmentId,
-        sectionId: params.sectionId,
-        status: params.status,
-        statuses: params.statuses,
-        search: params.search,
-        keyword: params.keyword,
-        assigneeKeyword: params.assigneeKeyword,
-        departmentKeyword: params.departmentKeyword,
-        dueFrom: params.dueFrom,
-        dueTo: params.dueTo,
-        overdue: params.overdue,
-        projectId: params.projectId,
+        ...taskQueryParams(params),
         page: params.page,
         pageSize: params.pageSize,
       })}`,
     ),
+  analytics: (params: TaskQuery = {}) =>
+    api<TaskAnalyticsResponse>(`/tasks/analytics${qs(taskQueryParams(params))}`),
   get: (id: number) => api<TaskItem>(`/tasks/${id}`),
   create: (payload: CreateTaskPayload) => api<TaskItem>('/tasks', { method: 'POST', body: payload }),
   update: (id: number, payload: CreateTaskPayload) => api<TaskItem>(`/tasks/${id}`, { method: 'PUT', body: payload }),
@@ -454,6 +464,10 @@ export const meetingsApi = {
   updateTodoStatus: (todoId: number, payload: { status: MeetingTodoStatus; note: string | null }) =>
     api<MeetingTodo>(`/meetings/todos/${todoId}/status`, { method: 'PATCH', body: payload }),
   removeTodo: (todoId: number) => api<void>(`/meetings/todos/${todoId}`, { method: 'DELETE' }),
+  analytics: (params: MeetingQuery = {}) =>
+    api<MeetingAnalyticsResponse>(
+      `/meetings/analytics${qs({ ...meetingQueryParams(params), page: undefined, pageSize: undefined })}`,
+    ),
   exportPath: (params: MeetingQuery, format: 'xlsx' | 'docx', lang: 'zh' | 'en') =>
     `/meetings/export${qs({ ...meetingQueryParams(params), page: undefined, pageSize: undefined, format, lang })}`,
 };
