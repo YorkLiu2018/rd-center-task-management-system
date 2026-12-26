@@ -23,10 +23,10 @@ public sealed class AuthController : ControllerBase
     [AllowAnonymous]
     public async Task<ActionResult<LoginResponse>> Login([FromBody] LoginRequest request, CancellationToken ct)
     {
-        var (user, departmentName, sectionName) = await _auth.AuthenticateAsync(request.Username, request.Password, ct);
-        var (token, expiresAt) = _jwt.CreateToken(user);
+        var (user, departmentName, sectionName, roleName, roleLevel) = await _auth.AuthenticateAsync(request.Username, request.Password, ct);
+        var (token, expiresAt) = _jwt.CreateToken(user, roleLevel);
         var dto = new CurrentUserDto(user.Id, user.Username, user.Name, user.Role, user.DepartmentId,
-            departmentName, user.SectionId, sectionName);
+            departmentName, user.SectionId, sectionName, roleName, roleLevel);
         return Ok(new LoginResponse(token, expiresAt, dto));
     }
 

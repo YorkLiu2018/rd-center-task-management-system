@@ -164,7 +164,7 @@ public sealed class ProjectService
     private async Task RequireAdminAsync(Actor actor, CancellationToken ct)
     {
         var user = await _db.RequireActiveUserAsync(actor, ct);
-        if (user.Role != Roles.Admin)
+        if (await _db.GetRoleLevelAsync(user.Role, ct) != Roles.Admin)
         {
             throw AppException.Forbidden("仅管理员可以维护项目配置。");
         }

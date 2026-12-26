@@ -27,7 +27,8 @@ public sealed class JwtTokenService
         _clock = clock;
     }
 
-    public (string Token, DateTime ExpiresAt) CreateToken(User user)
+    /// <summary>签发令牌；roleClaim 写入权限级别（admin/manager/member），角色编码在每次请求时由服务层从数据库解析。</summary>
+    public (string Token, DateTime ExpiresAt) CreateToken(User user, string? roleClaim = null)
     {
         var now = _clock.UtcNow;
         var expires = now.AddMinutes(Math.Clamp(_options.ExpiresMinutes, 5, 7 * 24 * 60));
@@ -37,7 +38,7 @@ public sealed class JwtTokenService
             new(UserIdClaim, user.Id.ToString(CultureInfo.InvariantCulture)),
             new(UsernameClaim, user.Username),
             new(DisplayNameClaim, user.Name),
-            new(RoleClaim, user.Role),
+            new(RoleClaim, string.IsNullOrWhiteSpace(roleClaim) ? user.Role : roleClaim.Trim()),
             new(DepartmentClaim, user.DepartmentId.ToString(CultureInfo.InvariantCulture)),
             new(TokenVersionClaim, user.TokenVersion.ToString(CultureInfo.InvariantCulture)),
             new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString("N")),

@@ -3,6 +3,7 @@ import { ChevronDown, ChevronUp, Search, ShieldAlert, SlidersHorizontal } from '
 import type { BoardOverviewItem } from '../api/types';
 import { useI18n } from '../preferences/PreferencesContext';
 import { formatHours } from '../lib/date';
+import { roleByCode, roleNameOf, useRoles } from '../lib/roles';
 import { roleLabel } from '../lib/taskFlow';
 import { Avatar } from './ui';
 
@@ -15,6 +16,9 @@ interface BoardRosterProps {
 
 export function BoardRoster({ users, selectedUserId, currentUserId, onSelect }: BoardRosterProps) {
   const { t } = useI18n();
+  const rolesQuery = useRoles();
+  const roleOptions = rolesQuery.data ?? [];
+  const isMemberRole = (code: string) => (roleByCode(roleOptions, code)?.level ?? code) === 'member';
   const [query, setQuery] = useState('');
   const [department, setDepartment] = useState('all');
   const [advancedOpen, setAdvancedOpen] = useState(false);
@@ -124,9 +128,12 @@ export function BoardRoster({ users, selectedUserId, currentUserId, onSelect }: 
             aria-label={t('按角色筛选人员')}
           >
             <option value="all">{t('全部角色')}</option>
-            <option value="admin">{roleLabel('admin')}</option>
-            <option value="manager">{roleLabel('manager')}</option>
-            <option value="member">{roleLabel('member')}</option>
+            {roleOptions.map((item) => (
+              <option key={item.code} value={item.code}>
+                {roleLabel(item.code, item.name)}
+                {item.active ? '' : `（${t('已停用')}）`}
+              </option>
+            ))}
           </select>
           <label className="checkbox-inline">
             <input type="checkbox" checked={onlyBlocked} onChange={(event) => setOnlyBlocked(event.target.checked)} />
@@ -185,7 +192,9 @@ export function BoardRoster({ users, selectedUserId, currentUserId, onSelect }: 
                     <span className="person-main">
                       <span className="person-name-row">
                         <span className="person-name">{person.name}</span>
-                        {person.role !== 'member' && <span className="person-role">{roleLabel(person.role)}</span>}
+                        {!isMemberRole(person.role) && (
+                          <span className="person-role">{roleNameOf(roleOptions, person.role)}</span>
+                        )}
                       </span>
                       <span className="person-metrics">
                         {person.sectionName ? `${person.sectionName} · ` : ''}

@@ -31,6 +31,7 @@ import {
   todayStr,
 } from '../lib/date';
 import { formatProjectLabel } from '../lib/project';
+import { roleNameOf, rolePillClass, useRoles } from '../lib/roles';
 import { roleLabel } from '../lib/taskFlow';
 import { useI18n } from '../preferences/PreferencesContext';
 
@@ -48,6 +49,8 @@ function exportFallbackName(format: 'xlsx' | 'pdf'): string {
 export function ReportsPage() {
   const { t, locale } = useI18n();
   const toast = useToast();
+  const rolesQuery = useRoles();
+  const roleOptions = rolesQuery.data ?? [];
   const today = todayStr();
 
   const granularities: { value: ReportGranularity; label: string }[] = [
@@ -324,9 +327,12 @@ export function ReportsPage() {
             aria-label={t('按角色筛选')}
           >
             <option value="">{t('全部角色')}</option>
-            <option value="admin">{roleLabel('admin')}</option>
-            <option value="manager">{roleLabel('manager')}</option>
-            <option value="member">{roleLabel('member')}</option>
+            {roleOptions.map((item) => (
+              <option key={item.code} value={item.code}>
+                {roleLabel(item.code, item.name)}
+                {item.active ? '' : `（${t('已停用')}）`}
+              </option>
+            ))}
           </select>
           <Button
             variant={advancedOpen ? 'primary' : 'secondary'}
@@ -685,7 +691,7 @@ export function ReportsPage() {
                           <td className="cell-muted">{row.departmentName}</td>
                           <td className="cell-muted">{row.sectionName ?? '—'}</td>
                           <td>
-                            <span className={`role-pill role-${row.role}`}>{roleLabel(row.role)}</span>
+                            <span className={rolePillClass(roleOptions, row.role)}>{roleNameOf(roleOptions, row.role)}</span>
                           </td>
                           <td className="num">{row.taskCount}</td>
                           <td className="num">{row.completedTaskCount}</td>

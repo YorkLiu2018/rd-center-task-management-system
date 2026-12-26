@@ -1,4 +1,6 @@
-export type Role = 'admin' | 'manager' | 'member';
+/** 权限级别模板：admin（管理员）/ manager（部门经理）/ member（成员）。角色编码可由系统配置自定义。 */
+export type RoleLevel = 'admin' | 'manager' | 'member';
+export type Role = RoleLevel | (string & {});
 export type TaskStatus = 'todo' | 'in_progress' | 'blocked' | 'done';
 export type Granularity = 'day' | 'week' | 'month';
 export type TrendGranularity = 'day' | 'week' | 'month' | 'year';
@@ -9,10 +11,33 @@ export interface CurrentUser {
   username: string;
   name: string;
   role: Role;
+  roleName?: string | null;
+  roleLevel?: RoleLevel | null;
   departmentId: number;
   departmentName: string;
   sectionId: number | null;
   sectionName: string | null;
+}
+
+export interface RoleOption {
+  id: number;
+  code: string;
+  name: string;
+  level: RoleLevel;
+  active: boolean;
+  sortOrder: number;
+  isSystem: boolean;
+}
+
+export interface RoleAdmin extends RoleOption {
+  userCount: number;
+}
+
+export interface SaveRolePayload {
+  name: string;
+  level: RoleLevel;
+  sortOrder: number;
+  active: boolean;
 }
 
 export interface LoginResponse {
@@ -1034,4 +1059,91 @@ export interface SaveMeetingPayload {
   attendees: string | null;
   content: string | null;
   decisions: string | null;
+}
+
+// ---------------- 意见反馈 ----------------
+export type FeedbackCategory = 'issue' | 'suggestion' | 'other';
+export type FeedbackStatus = 'pending' | 'in_progress' | 'resolved';
+
+export interface FeedbackItem {
+  id: number;
+  title: string;
+  content: string;
+  category: FeedbackCategory;
+  categoryLabel: string;
+  status: FeedbackStatus;
+  statusLabel: string;
+  submitterId: number;
+  submitterName: string;
+  submitterUsername: string;
+  departmentId: number;
+  departmentName: string;
+  sectionId: number | null;
+  sectionName: string | null;
+  createdAt: string;
+  updatedAt: string;
+  resolvedAt: string | null;
+  resolvedById: number | null;
+  resolvedByName: string | null;
+  handlerNote: string | null;
+  canEdit: boolean;
+  canManage: boolean;
+}
+
+export interface FeedbackSummaryAnalytics {
+  total: number;
+  pending: number;
+  inProgress: number;
+  resolved: number;
+  resolvedRate: number;
+}
+
+export interface FeedbackCategoryAnalytics {
+  category: FeedbackCategory;
+  label: string;
+  total: number;
+  pending: number;
+  inProgress: number;
+  resolved: number;
+}
+
+export interface FeedbackDepartmentAnalytics {
+  departmentId: number;
+  departmentName: string;
+  total: number;
+  pending: number;
+  inProgress: number;
+  resolved: number;
+}
+
+export interface FeedbackSubmitterAnalytics {
+  userId: number;
+  userName: string;
+  departmentName: string | null;
+  sectionName: string | null;
+  total: number;
+  pending: number;
+  inProgress: number;
+  resolved: number;
+}
+
+export interface FeedbackAnalyticsResponse {
+  date: string;
+  keyword: string | null;
+  category: FeedbackCategory | null;
+  status: FeedbackStatus | null;
+  submitterId: number | null;
+  submitterName: string | null;
+  departmentId: number | null;
+  departmentName: string | null;
+  sectionId: number | null;
+  sectionName: string | null;
+  submitterKeyword: string | null;
+  departmentKeyword: string | null;
+  from: string | null;
+  to: string | null;
+  summary: FeedbackSummaryAnalytics;
+  categories: FeedbackCategoryAnalytics[];
+  departments: FeedbackDepartmentAnalytics[];
+  submitters: FeedbackSubmitterAnalytics[];
 }

@@ -31,8 +31,9 @@ public sealed class InitialHintService
 
     public async Task<InitialAdminHintDto> GetAsync(CancellationToken ct)
     {
+        var adminCodes = await _db.GetRoleCodesForLevelAsync(Roles.Admin, ct);
         var admins = await _db.Users.AsNoTracking()
-            .Where(u => u.Role == Roles.Admin && u.Active)
+            .Where(u => adminCodes.Contains(u.Role) && u.Active)
             .OrderBy(u => u.Id)
             .Select(u => new
             {

@@ -304,12 +304,13 @@ public sealed class BoardService
         var user = await _db.RequireActiveUserAsync(actor, ct);
         var today = _clock.Today;
 
+        var level = await _db.GetRoleLevelAsync(user.Role, ct);
         List<long> ids;
-        if (user.Role == Roles.Admin)
+        if (level == Roles.Admin)
         {
             ids = await _db.Users.AsNoTracking().Where(u => u.Active).Select(u => u.Id).ToListAsync(ct);
         }
-        else if (user.Role == Roles.Manager)
+        else if (level == Roles.Manager)
         {
             ids = await _db.Users.AsNoTracking()
                 .Where(u => u.Active && u.DepartmentId == user.DepartmentId)

@@ -17,14 +17,44 @@ public sealed class ConfigController : ControllerBase
     private readonly SystemSettingService _settings;
     private readonly ProjectService _projects;
     private readonly MeetingTypeService _meetingTypes;
+    private readonly RoleService _roles;
 
-    public ConfigController(ConfigService config, SystemSettingService settings, ProjectService projects, MeetingTypeService meetingTypes)
+    public ConfigController(ConfigService config, SystemSettingService settings, ProjectService projects, MeetingTypeService meetingTypes, RoleService roles)
     {
         _config = config;
         _settings = settings;
         _projects = projects;
         _meetingTypes = meetingTypes;
+        _roles = roles;
     }
+
+    [HttpGet("roles")]
+    public async Task<ActionResult<IReadOnlyList<RoleAdminDto>>> ListRoles(CancellationToken ct) =>
+        Ok(await _roles.ListAdminAsync(User.GetActor(), ct));
+
+    [HttpPost("roles")]
+    public async Task<ActionResult<RoleAdminDto>> CreateRole([FromBody] SaveRoleRequest request, CancellationToken ct)
+    {
+        var created = await _roles.CreateAsync(request, User.GetActor(), ct);
+        return Created($"/api/config/roles/{created.Id}", created);
+    }
+
+    [HttpPut("roles/{id:long}")]
+    public async Task<ActionResult<RoleAdminDto>> UpdateRole(
+        long id, [FromBody] SaveRoleRequest request, CancellationToken ct) =>
+        Ok(await _roles.UpdateAsync(id, request, User.GetActor(), ct));
+
+    [HttpDelete("roles/{id:long}")]
+    public async Task<IActionResult> DeleteRole(long id, CancellationToken ct)
+    {
+        await _roles.DeleteAsync(id, User.GetActor(), ct);
+        return NoContent();
+    }
+
+    [HttpPost("roles/batch-update")]
+    public async Task<ActionResult<BatchUpdateResponse>> BatchUpdateRoles(
+        [FromBody] BatchRoleUpdateRequest request, CancellationToken ct) =>
+        Ok(await _roles.BatchUpdateAsync(request, User.GetActor(), ct));
 
     [HttpGet("projects")]
     public async Task<ActionResult<IReadOnlyList<ProjectAdminDto>>> ListProjects(CancellationToken ct) =>

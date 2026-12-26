@@ -49,7 +49,7 @@ import {
 } from '../lib/date';
 import { useDebouncedValue } from '../lib/hooks';
 import { formatProjectLabel } from '../lib/project';
-import { roleLabel } from '../lib/taskFlow';
+import { roleNameOf, useRoles } from '../lib/roles';
 import { useI18n } from '../preferences/PreferencesContext';
 
 type LoadView = 'compare' | 'board';
@@ -71,6 +71,8 @@ export function LoadPage() {
   const { t, locale } = useI18n();
   const toast = useToast();
   const queryClient = useQueryClient();
+  const rolesQuery = useRoles();
+  const roleOptions = rolesQuery.data ?? [];
   const today = todayStr();
 
   const granularities: { value: LoadGranularity; label: string }[] = [
@@ -655,7 +657,7 @@ export function LoadPage() {
                             <span className="load-person-name">{row.name}</span>
                             <span className="load-person-meta">
                               {row.departmentName}
-                              {row.sectionName ? ` · ${row.sectionName}` : ''} · {roleLabel(row.role)}
+                              {row.sectionName ? ` · ${row.sectionName}` : ''} · {roleNameOf(roleOptions, row.role)}
                             </span>
                           </span>
                         </div>
@@ -880,6 +882,8 @@ function LoadBoardCard({
   rank: number;
   t: (key: string, vars?: Record<string, string | number>) => string;
 }) {
+  const rolesQuery = useRoles();
+  const roleOptions = rolesQuery.data ?? [];
   const dailyPeak = Math.max(row.plannedDailyAvg, row.actualDailyAvg);
   const meterWidth = Math.min(100, Math.max(dailyPeak > 0 ? 4 : 0, (dailyPeak / 13) * 100));
   return (
@@ -891,7 +895,7 @@ function LoadBoardCard({
           <span className="load-person-name">{row.name}</span>
           <span className="load-person-meta">
             {row.departmentName}
-            {row.sectionName ? ` · ${row.sectionName}` : ''} · {roleLabel(row.role)}
+            {row.sectionName ? ` · ${row.sectionName}` : ''} · {roleNameOf(roleOptions, row.role)}
           </span>
         </span>
         <span className={`load-level-pill level-${row.loadLevel}`}>{levelLabel(row.loadLevel, t)}</span>

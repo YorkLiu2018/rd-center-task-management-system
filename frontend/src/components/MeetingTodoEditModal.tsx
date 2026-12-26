@@ -8,6 +8,7 @@ import { useI18n } from '../preferences/PreferencesContext';
 import { TODO_STATUSES, todoStatusLabel } from '../lib/meeting';
 import { normalizeRichText } from '../lib/richText';
 import { AttachmentManager } from './AttachmentManager';
+import { ExpandableTextarea } from './ExpandableTextarea';
 import { RichTextEditor } from './RichTextEditor';
 import { Modal } from './Modal';
 import { useToast } from './Toast';
@@ -196,7 +197,7 @@ export function MeetingTodoEditModal({ open, todo, onClose }: MeetingTodoEditMod
           hint={t('保存时若状态变化或填写进展，将自动记录一条待办进展。关闭后待办不可再编辑。')}
           className="span-2"
         >
-          <textarea
+          <ExpandableTextarea
             className="textarea"
             rows={2}
             value={note}

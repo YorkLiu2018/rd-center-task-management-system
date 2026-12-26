@@ -258,7 +258,7 @@ public sealed class ConfigService
     private async Task RequireAdminAsync(Actor actor, CancellationToken ct)
     {
         var user = await _db.RequireActiveUserAsync(actor, ct);
-        if (user.Role != Roles.Admin) throw AppException.Forbidden("仅管理员可以访问系统配置。");
+        if (await _db.GetRoleLevelAsync(user.Role, ct) != Roles.Admin) throw AppException.Forbidden("仅管理员可以访问系统配置。");
     }
 
     private static string ValidateName(string? value, string label)

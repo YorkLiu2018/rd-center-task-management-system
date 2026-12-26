@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertCircle } from 'lucide-react';
 import { getErrorMessage } from '../api/client';
@@ -6,6 +6,7 @@ import { departmentsApi, usersApi } from '../api/endpoints';
 import type { Department, Role, User, UserOption } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
 import { invalidateUsers } from '../lib/invalidation';
+import { activeRoles, useRoles } from '../lib/roles';
 import { roleLabel } from '../lib/taskFlow';
 import { useI18n } from '../preferences/PreferencesContext';
 import { Modal } from './Modal';
@@ -52,13 +53,30 @@ export function UserFormModal({ open, target, departments, onClose }: UserFormMo
   });
   const sections = sectionsQuery.data ?? [];
 
+  const rolesQuery = useRoles();
+  const allRoles = rolesQuery.data ?? [];
+  const rolesRef = useRef(allRoles);
+  rolesRef.current = allRoles;
+  const activeRoleOptions = activeRoles(allRoles);
+  const roleOptions =
+    target?.role && !activeRoleOptions.some((item) => item.code === target.role)
+      ? [...activeRoleOptions, ...allRoles.filter((item) => item.code === target.role)]
+      : activeRoleOptions.length > 0
+        ? activeRoleOptions
+        : allRoles;
+
   useEffect(() => {
     if (!open) return;
     setUsername(target?.username ?? '');
     setName(target?.name ?? '');
     setDepartmentId(target?.departmentId ?? departments[0]?.id ?? 0);
     setSectionId(target?.sectionId ?? 0);
-    setRole(target?.role ?? 'member');
+    setRole(
+      target?.role ??
+        rolesRef.current.find((item) => item.code === 'member' && item.active)?.code ??
+        rolesRef.current.find((item) => item.active)?.code ??
+        'member',
+    );
     setPassword('');
     setActive(target?.active ?? true);
     setDirectLeader(
@@ -148,7 +166,7 @@ export function UserFormModal({ open, target, departments, onClose }: UserFormMo
     else if (trimmedName.length > 64) next.name = t('姓名不能超过 64 个字符。');
     if (!departmentId) next.departmentId = t('请选择所属部门。');
     if (!sectionId) next.sectionId = t('请选择所属科室。');
-    if (!['admin', 'manager', 'member'].includes(role)) next.role = t('请选择角色。');
+    if (!role || !roleOptions.some((item) => item.code === role)) next.role = t('请选择角色。');
     if (isEdit && target && (directLeader?.id === target.id || indirectLeader?.id === target.id)) {
       next.role = t('直接领导或间接领导不能是成员本人。');
     }
@@ -278,12 +296,15 @@ export function UserFormModal({ open, target, departments, onClose }: UserFormMo
           label={t('角色')}
           required
           error={errors.role}
-          hint={t('管理员：全部权限；部门经理：管理本部门任务；成员：管理自己的任务与工时。')}
+          hint={t('角色选项在「系统配置 → 角色管理」中维护；权限按角色绑定的权限级别生效：管理员全部权限，部门经理管理本部门任务，成员管理自己的任务与工时。')}
         >
           <select className="select" value={role} onChange={(event) => setRole(event.target.value as Role)}>
-            <option value="member">{roleLabel('member')}</option>
-            <option value="manager">{roleLabel('manager')}</option>
-            <option value="admin">{roleLabel('admin')}</option>
+            {roleOptions.map((item) => (
+              <option key={item.code} value={item.code}>
+                {roleLabel(item.code, item.name)}
+                {item.active ? '' : `（${t('已停用')}）`}
+              </option>
+            ))}
           </select>
         </Field>
 

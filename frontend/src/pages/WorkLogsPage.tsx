@@ -13,6 +13,7 @@ import { WorkLogFormModal } from '../components/WorkLogFormModal';
 import { firstDayOfMonth, formatDateCN, formatHours, todayStr } from '../lib/date';
 import { formatProjectLabel } from '../lib/project';
 import { useDebouncedValue } from '../lib/hooks';
+import { resolveRoleLevel } from '../lib/taskFlow';
 import { invalidateAfterWorkLogChange } from '../lib/invalidation';
 import { useI18n } from '../preferences/PreferencesContext';
 
@@ -409,7 +410,7 @@ export function WorkLogsPage() {
                   </header>
                   <ul className="log-list">
                     {logs.map((log) => {
-                      const editable = log.userId === user?.id || user?.role === 'admin';
+                      const editable = log.userId === user?.id || resolveRoleLevel(user) === 'admin';
                       const org = [log.departmentName, log.sectionName].filter(Boolean).join(' · ');
                       const projectLabel = formatProjectLabel({
                         customerName: log.projectCustomerName,

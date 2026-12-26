@@ -164,7 +164,7 @@ public sealed class ReportExportService
         {
             WriteRow(userSheet, rowIndex++, new object?[]
             {
-                u.UserName, RoleLabel(u.Role, lang), u.DepartmentName, u.SectionName ?? "",
+                u.UserName, RoleLabel(u.Role, lang, data.RoleNames), u.DepartmentName, u.SectionName ?? "",
                 u.TaskCount, u.CompletedTaskCount, u.PlannedHours, u.ActualHours, u.LogCount,
             });
         }
@@ -186,7 +186,7 @@ public sealed class ReportExportService
         {
             WriteRow(taskSheet, rowIndex++, new object?[]
             {
-                t.Id, t.Title, t.AssigneeName, RoleLabel(t.Role, lang), t.DepartmentName, t.SectionName ?? "",
+                t.Id, t.Title, t.AssigneeName, RoleLabel(t.Role, lang, data.RoleNames), t.DepartmentName, t.SectionName ?? "",
                 t.ProjectName, StatusLabel(t.Status, lang), t.EstimatedHours, t.ActualHours, t.DueDate.ToString("yyyy-MM-dd"),
             });
         }
@@ -206,7 +206,7 @@ public sealed class ReportExportService
         {
             WriteRow(logSheet, rowIndex++, new object?[]
             {
-                log.Id, log.LogDate.ToString("yyyy-MM-dd"), log.UserName, RoleLabel(log.Role, lang),
+                log.Id, log.LogDate.ToString("yyyy-MM-dd"), log.UserName, RoleLabel(log.Role, lang, data.RoleNames),
                 log.DepartmentName, log.SectionName ?? "", log.ProjectName, log.TaskTitle, log.Hours, log.Note ?? "",
             });
         }
@@ -344,7 +344,7 @@ public sealed class ReportExportService
             },
             r.Users.Select(u => new[]
             {
-                u.UserName, RoleLabel(u.Role, lang), u.DepartmentName, u.SectionName ?? "",
+                u.UserName, RoleLabel(u.Role, lang, data.RoleNames), u.DepartmentName, u.SectionName ?? "",
                 u.TaskCount.ToString(), u.CompletedTaskCount.ToString(), u.PlannedHours.ToString("0.##"),
                 u.ActualHours.ToString("0.##"), u.LogCount.ToString(),
             }),
@@ -367,7 +367,7 @@ public sealed class ReportExportService
                 },
                 data.Tasks.Select(t => new[]
                 {
-                    t.Id.ToString(), t.Title, t.AssigneeName, RoleLabel(t.Role, lang), t.DepartmentName,
+                    t.Id.ToString(), t.Title, t.AssigneeName, RoleLabel(t.Role, lang, data.RoleNames), t.DepartmentName,
                     t.SectionName ?? "", t.ProjectName, StatusLabel(t.Status, lang), t.EstimatedHours.ToString("0.##"),
                     t.ActualHours.ToString("0.##"), t.DueDate.ToString("yyyy-MM-dd"),
                 }),
@@ -390,7 +390,7 @@ public sealed class ReportExportService
                 },
                 data.Logs.Select(l => new[]
                 {
-                    l.Id.ToString(), l.LogDate.ToString("yyyy-MM-dd"), l.UserName, RoleLabel(l.Role, lang),
+                    l.Id.ToString(), l.LogDate.ToString("yyyy-MM-dd"), l.UserName, RoleLabel(l.Role, lang, data.RoleNames),
                     l.DepartmentName, l.SectionName ?? "", l.ProjectName, l.TaskTitle, l.Hours.ToString("0.##"), l.Note ?? "",
                 }),
                 new[] { 1.0, 1.9, 1.8, 1.8, 1.9, 1.9, 2.4, 4.2, 1.3, 4.0 }, detailFontSize: 7.0);
@@ -422,12 +422,27 @@ public sealed class ReportExportService
 
     private static string L(string lang, string zh, string en) => lang == "en" ? en : zh;
 
-    private static string RoleLabel(string role, string lang) => role switch
+    private static string RoleLabel(string role, string lang, IReadOnlyDictionary<string, string>? names = null)
     {
-        Roles.Admin => L(lang, "管理员", "Administrator"),
-        Roles.Manager => L(lang, "部门经理", "Department Manager"),
-        _ => L(lang, "成员", "Member"),
-    };
+        if (names is not null && names.TryGetValue(role, out var custom) && !string.IsNullOrWhiteSpace(custom))
+        {
+            return lang == "en"
+                ? role switch
+                {
+                    Roles.Admin => "Administrator",
+                    Roles.Manager => "Department Manager",
+                    Roles.Member => "Member",
+                    _ => custom,
+                }
+                : custom;
+        }
+        return role switch
+        {
+            Roles.Admin => L(lang, "管理员", "Administrator"),
+            Roles.Manager => L(lang, "部门经理", "Department Manager"),
+            _ => L(lang, "成员", "Member"),
+        };
+    }
 
     private static string StatusLabel(string status, string lang) => status switch
     {
@@ -459,7 +474,7 @@ public sealed class ReportExportService
             $"{L(lang, "科室", "Section")}: {data.FilterSectionName ?? all}",
             $"{L(lang, "项目", "Project")}: {data.FilterProjectName ?? all}",
             $"{L(lang, "成员", "Member")}: {data.FilterUserName ?? all}",
-            $"{L(lang, "角色", "Role")}: {(data.FilterRole is null ? all : RoleLabel(data.FilterRole, lang))}",
+            $"{L(lang, "角色", "Role")}: {(data.FilterRole is null ? all : RoleLabel(data.FilterRole, lang, data.RoleNames))}",
         };
         return string.Join("    ", parts);
     }

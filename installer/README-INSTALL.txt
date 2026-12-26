@@ -1,4 +1,4 @@
-研发中心北辰管理系统（v1.6.0）- Windows 安装说明
+研发中心北辰管理系统（v1.7.0）- Windows 安装说明
 ================================================
 版本说明：安装包版本由项目根目录 VERSION 文件统一同步；安装完成后可在系统「联系我们 → 关于本系统」查看当前版本号。
 
@@ -10,7 +10,7 @@
 4. 使用管理员身份运行安装包（用于创建 Windows 服务与防火墙规则）。
 
 二、安装步骤
-1. 双击运行 RdCenterTaskManagement-Setup-1.6.0.exe。
+1. 双击运行 RdCenterTaskManagement-Setup-1.7.0.exe。
 2. 选择安装目录（默认 C:\Program Files\RdCenterTaskManagement）。
 3. 选择数据库部署方式：
    - 内置 MySQL 8.0（推荐，默认）：安装包自带 MySQL 8.0 运行时，自动在当前电脑初始化并注册本机 MySQL 服务
@@ -35,7 +35,7 @@
 
 三、静默安装（可选，用于批量部署）
 安装包支持通过命令行参数覆盖向导默认值：
-  RdCenterTaskManagement-Setup-1.6.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART ^
+  RdCenterTaskManagement-Setup-1.7.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART ^
     /DIR="D:\RdCenterTaskManagement" ^
     /PORT=5080 /LISTENHOST=0.0.0.0 /DBMODE=embedded /MYSQLPORT=3307 ^
     /ADMINUSER=admin /ADMINNAME=系统管理员 /ADMINPASSWORD=YourAdminPassword
@@ -58,8 +58,11 @@
   数据库部署方式与原先一致（内置 MySQL 升级仍选内置 MySQL；旧版外部 MySQL 升级会自动默认外部 MySQL）。
   如误切换数据库模式，脚本会中止并提示，不会把空库当作旧数据展示。
 - 演示数据仅在新装且数据库完全为空时写入；已有任何成员/任务/工时/项目/会议数据时不会写入演示数据。
-- 报表视图：升级安装后「敏捷看板 / 任务管理 / 会议纪要 → 报表视图」均支持按页面筛选与高级查询条件动态汇总图表
-  （无新增数据库迁移，既有数据保持不变）。
+- 报表视图：升级安装后「敏捷看板 / 任务管理 / 会议纪要 / 意见反馈 → 报表视图」均支持按页面筛选与高级查询条件动态汇总图表。
+- v1.7.0 增量迁移（自动执行、保留既有数据）：新增 roles 表（内置管理员 / 部门经理 / 成员 3 个角色自动初始化，可在
+  「系统配置 → 角色管理」新增自定义角色并绑定权限级别）与 feedbacks 表（支持板块「意见反馈」，所有成员可提交、管理员可处理 /
+  标记已解决 / 删除），users.role 列扩宽为 varchar(32) 以保存自定义角色编码；原有成员的角色编码（admin / manager / member）
+  与全部业务数据保持不变。
 - 附件存储：任务、会议纪要、待办附件上传。附件文件保存在
   C:\ProgramData\RdCenterTaskManagement\uploads\（由生产配置 Attachments:UploadDirectory 指定，
   升级安装时会沿用旧配置中的附件目录，不会删除已有附件）；mysqldump 仅备份数据库，不会包含附件

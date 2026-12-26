@@ -1,4 +1,4 @@
-import type { CurrentUser, Role, TaskStatus } from '../api/types';
+import type { CurrentUser, Role, RoleLevel, TaskStatus } from '../api/types';
 import { getRuntimeLocale, translate } from '../i18n';
 
 export const STATUS_ORDER: TaskStatus[] = ['todo', 'in_progress', 'blocked', 'done'];
@@ -64,24 +64,49 @@ export function invalidTransitionMessage(from: TaskStatus, to: TaskStatus): stri
   });
 }
 
-export const ROLE_LABELS: Record<Role, string> = {
+export const ROLE_LEVELS: RoleLevel[] = ['admin', 'manager', 'member'];
+
+export const ROLE_LABELS: Record<RoleLevel, string> = {
   admin: '管理员',
   manager: '部门经理',
   member: '成员',
 };
 
-export function roleLabel(role: Role | string | null | undefined): string {
-  if (role && role in ROLE_LABELS) return translate(ROLE_LABELS[role as Role]);
-  return translate('成员');
+export function isRoleLevel(role: string | null | undefined): role is RoleLevel {
+  return role === 'admin' || role === 'manager' || role === 'member';
 }
 
-/** 与服务端权限口径一致：管理员全部；经理本部门；成员仅自己负责的任务。 */
+/** 解析当前用户权限级别：优先使用服务端返回的 roleLevel，旧缓存 / 测试回退到内置角色编码。 */
+export function resolveRoleLevel(
+  user: { role?: string | null; roleLevel?: RoleLevel | null } | null | undefined,
+): RoleLevel {
+  if (!user) return 'member';
+  if (user.roleLevel && isRoleLevel(user.roleLevel)) return user.roleLevel;
+  if (isRoleLevel(user.role)) return user.role;
+  return 'member';
+}
+
+/** 角色名称：优先展示配置角色名称（roleName）；内置角色名称支持中英文切换；未知自定义角色编码回退原编码。 */
+export function roleLabel(role: Role | null | undefined, roleName?: string | null): string {
+  const customName = roleName?.trim();
+  if (customName) {
+    if (role === 'admin' && (customName === '管理员' || customName === 'Administrator')) return translate('管理员');
+    if (role === 'manager' && (customName === '部门经理' || customName === 'Department Manager')) return translate('部门经理');
+    if (role === 'member' && (customName === '成员' || customName === 'Member')) return translate('成员');
+    return customName;
+  }
+  if (isRoleLevel(role)) return translate(ROLE_LABELS[role]);
+  return role ?? translate('成员');
+}
+
+/** 与服务端权限口径一致（按权限级别）：管理员全部；部门经理本部门；成员仅自己负责的任务。 */
 export function canManageTask(
   task: { assigneeId: number; departmentId: number },
-  user: Pick<CurrentUser, 'id' | 'role' | 'departmentId'> | null,
+  user: (Pick<CurrentUser, 'id' | 'role' | 'departmentId'> & { roleLevel?: RoleLevel | null }) | null,
 ): boolean {
   if (!user) return false;
-  if (user.role === 'admin') return true;
-  if (user.role === 'manager') return task.departmentId === user.departmentId;
+  const level = resolveRoleLevel(user);
+  if (level === 'admin') return true;
+  if (level === 'manager') return task.departmentId === user.departmentId;
   return task.assigneeId === user.id;
 }

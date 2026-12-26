@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canManageTask, canTransition, invalidTransitionMessage, roleLabel, statusLabel, transitionLabel } from './taskFlow';
+import { canManageTask, canTransition, invalidTransitionMessage, resolveRoleLevel, roleLabel, statusLabel, transitionLabel } from './taskFlow';
 
 describe('taskFlow 状态流转规则', () => {
   it('允许的流转与服务端 TransitionMap 保持一致', () => {
@@ -54,6 +54,8 @@ describe('taskFlow 状态流转规则', () => {
     expect(roleLabel('admin')).toBe('管理员');
     expect(roleLabel('manager')).toBe('部门经理');
     expect(roleLabel('member')).toBe('成员');
+    expect(roleLabel('role_abc123', '技术总监')).toBe('技术总监');
+    expect(roleLabel('role_abc123')).toBe('role_abc123');
   });
 });
 
@@ -76,5 +78,18 @@ describe('canManageTask 权限口径', () => {
 
   it('未登录用户没有管理权限', () => {
     expect(canManageTask(task, null)).toBe(false);
+  });
+
+  it('自定义角色按 roleLevel 权限级别判定（管理员 / 部门经理 / 成员）', () => {
+    expect(resolveRoleLevel({ role: 'role_x', roleLevel: 'admin' })).toBe('admin');
+    expect(resolveRoleLevel({ role: 'role_y', roleLevel: 'manager' })).toBe('manager');
+    expect(resolveRoleLevel({ role: 'role_z', roleLevel: 'member' })).toBe('member');
+    expect(resolveRoleLevel({ role: 'manager' })).toBe('manager');
+    expect(resolveRoleLevel(null)).toBe('member');
+    expect(canManageTask(task, { id: 1, role: 'role_x', roleLevel: 'admin', departmentId: 99 })).toBe(true);
+    expect(canManageTask(task, { id: 2, role: 'role_y', roleLevel: 'manager', departmentId: 1 })).toBe(true);
+    expect(canManageTask(task, { id: 2, role: 'role_y', roleLevel: 'manager', departmentId: 2 })).toBe(false);
+    expect(canManageTask(task, { id: 3, role: 'role_z', roleLevel: 'member', departmentId: 1 })).toBe(true);
+    expect(canManageTask(task, { id: 4, role: 'role_z', roleLevel: 'member', departmentId: 1 })).toBe(false);
   });
 });

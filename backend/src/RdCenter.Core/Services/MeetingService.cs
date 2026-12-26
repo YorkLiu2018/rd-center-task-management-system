@@ -44,7 +44,8 @@ public sealed class MeetingService
         var attachmentMap = await LoadAttachmentMapAsync(
             rows.Select(m => m.Id), rows.SelectMany(m => m.Todos).Select(t => t.Id), ct);
         var typeNames = await _meetingTypes.GetNameMapAsync(ct);
-        var items = rows.Select(m => MapMeeting(m, viewer, q.AssigneeId, NormalizeTodoStatus(q.TodoStatus), attachmentMap, typeNames)).ToList();
+        var viewerLevel = await _db.GetRoleLevelAsync(viewer.Role, ct);
+        var items = rows.Select(m => MapMeeting(m, viewer, viewerLevel, q.AssigneeId, NormalizeTodoStatus(q.TodoStatus), attachmentMap, typeNames)).ToList();
         return new PagedResult<MeetingMinuteDto>(items, page, pageSize, total);
     }
 
@@ -56,7 +57,8 @@ public sealed class MeetingService
         var attachmentMap = await LoadAttachmentMapAsync(
             new[] { meeting.Id }, meeting.Todos.Select(t => t.Id), ct);
         var typeNames = await _meetingTypes.GetNameMapAsync(ct);
-        return MapMeeting(meeting, viewer, null, null, attachmentMap, typeNames);
+        var viewerLevel = await _db.GetRoleLevelAsync(viewer.Role, ct);
+        return MapMeeting(meeting, viewer, viewerLevel, null, null, attachmentMap, typeNames);
     }
 
     public async Task<MeetingMinuteDto> CreateAsync(SaveMeetingMinuteRequest req, Actor actor, CancellationToken ct)
@@ -134,7 +136,7 @@ public sealed class MeetingService
         var viewer = await _db.RequireActiveUserAsync(actor, ct);
         var meeting = await _db.MeetingMinutes.Include(m => m.Todos).FirstOrDefaultAsync(m => m.Id == id, ct)
             ?? throw AppException.NotFound("MEETING_NOT_FOUND", "会议纪要不存在。");
-        EnsureMeetingEditor(meeting, viewer);
+        EnsureMeetingEditor(meeting, viewer, await _db.GetRoleLevelAsync(viewer.Role, ct));
 
         var title = ServiceSupport.RequireText(req.Title, "会议主题", 200);
         var host = ServiceSupport.RequireText(req.Host, "会议主持人", 100);
@@ -171,7 +173,7 @@ public sealed class MeetingService
         var viewer = await _db.RequireActiveUserAsync(actor, ct);
         var meeting = await _db.MeetingMinutes.Include(m => m.Todos).FirstOrDefaultAsync(m => m.Id == id, ct)
             ?? throw AppException.NotFound("MEETING_NOT_FOUND", "会议纪要不存在。");
-        EnsureMeetingEditor(meeting, viewer);
+        EnsureMeetingEditor(meeting, viewer, await _db.GetRoleLevelAsync(viewer.Role, ct));
         var todoIds = meeting.Todos.Select(t => t.Id).ToList();
         await _attachments.DeleteForEntitiesAsync(AttachmentEntityTypes.Meeting, new[] { id }, ct);
         await _attachments.DeleteForEntitiesAsync(AttachmentEntityTypes.MeetingTodo, todoIds, ct);
@@ -184,7 +186,7 @@ public sealed class MeetingService
         var viewer = await _db.RequireActiveUserAsync(actor, ct);
         var meeting = await _db.MeetingMinutes.AsNoTracking().FirstOrDefaultAsync(m => m.Id == meetingId, ct)
             ?? throw AppException.NotFound("MEETING_NOT_FOUND", "会议纪要不存在。");
-        EnsureMeetingEditor(meeting, viewer);
+        EnsureMeetingEditor(meeting, viewer, await _db.GetRoleLevelAsync(viewer.Role, ct));
         var now = _clock.UtcNow;
         var specs = await ValidateTodoRequestsAsync(new[] { req }, ct);
         var ids = new List<long>();
@@ -223,7 +225,8 @@ public sealed class MeetingService
         var attachmentMap = await LoadAttachmentMapAsync(
             new[] { loaded.Id }, loaded.Todos.Select(t => t.Id), ct);
         var typeNames = await _meetingTypes.GetNameMapAsync(ct);
-        var mapped = MapMeeting(loaded, viewer, null, null, attachmentMap, typeNames);
+        var viewerLevel = await _db.GetRoleLevelAsync(viewer.Role, ct);
+        var mapped = MapMeeting(loaded, viewer, viewerLevel, null, null, attachmentMap, typeNames);
         return mapped.Todos.Where(t => ids.Contains(t.Id)).ToList();
     }
 
@@ -236,7 +239,8 @@ public sealed class MeetingService
         {
             throw AppException.BadRequest("TODO_CLOSED", "待办已关闭，不能再编辑。");
         }
-        EnsureTodoEditor(todo, viewer);
+        var viewerLevel = await _db.GetRoleLevelAsync(viewer.Role, ct);
+        EnsureTodoEditor(todo, viewer, viewerLevel);
 
         var title = ServiceSupport.RequireText(req.Title, "待办事项", 200);
         var description = ServiceSupport.OptionalRichText(req.Description, "待办说明", 50000);
@@ -245,7 +249,7 @@ public sealed class MeetingService
 
         if (req.AssigneeId.HasValue && req.AssigneeId.Value != todo.AssigneeId)
         {
-            if (!IsMeetingManager(todo.Meeting!, viewer))
+            if (!IsMeetingManager(todo.Meeting!, viewer, viewerLevel))
             {
                 throw AppException.Forbidden("只有会议创建者或管理员可以改派待办负责人。");
             }
@@ -259,7 +263,7 @@ public sealed class MeetingService
         todo.DueDate = req.DueDate;
         todo.UpdatedAt = _clock.UtcNow;
         await _db.SaveChangesAsync(ct);
-        return await GetTodoDtoAsync(todo.Id, viewer, ct);
+        return await GetTodoDtoAsync(todo.Id, viewer, viewerLevel, ct);
     }
 
     public async Task<MeetingTodoDto> UpdateTodoStatusAsync(long todoId, UpdateMeetingTodoStatusRequest req, Actor actor, CancellationToken ct)
@@ -273,22 +277,23 @@ public sealed class MeetingService
             throw AppException.BadRequest("INVALID_TODO_STATUS", "待办状态只能是 open、in_progress、done 或 closed。");
         }
         var note = ServiceSupport.OptionalText(req.Note, "进展说明", 1000);
+        var viewerLevel = await _db.GetRoleLevelAsync(viewer.Role, ct);
 
         if (todo.Status == MeetingTodoStatuses.Closed)
         {
-            if (!IsMeetingManager(todo.Meeting!, viewer))
+            if (!IsMeetingManager(todo.Meeting!, viewer, viewerLevel))
             {
                 throw AppException.Forbidden("待办已关闭，只有会议创建者或管理员可以重新打开。");
             }
         }
         else
         {
-            EnsureTodoEditor(todo, viewer);
+            EnsureTodoEditor(todo, viewer, viewerLevel);
         }
 
         if (todo.Status == next && note is null)
         {
-            return await GetTodoDtoAsync(todo.Id, viewer, ct);
+            return await GetTodoDtoAsync(todo.Id, viewer, viewerLevel, ct);
         }
 
         var now = _clock.UtcNow;
@@ -308,7 +313,7 @@ public sealed class MeetingService
             CreatedAt = now,
         });
         await _db.SaveChangesAsync(ct);
-        return await GetTodoDtoAsync(todo.Id, viewer, ct);
+        return await GetTodoDtoAsync(todo.Id, viewer, viewerLevel, ct);
     }
 
     public async Task DeleteTodoAsync(long todoId, Actor actor, CancellationToken ct)
@@ -316,7 +321,7 @@ public sealed class MeetingService
         var viewer = await _db.RequireActiveUserAsync(actor, ct);
         var todo = await _db.MeetingTodos.Include(t => t.Meeting).FirstOrDefaultAsync(t => t.Id == todoId, ct)
             ?? throw AppException.NotFound("MEETING_TODO_NOT_FOUND", "待办不存在。");
-        if (!IsMeetingManager(todo.Meeting!, viewer))
+        if (!IsMeetingManager(todo.Meeting!, viewer, await _db.GetRoleLevelAsync(viewer.Role, ct)))
         {
             throw AppException.Forbidden("只有会议创建者或管理员可以删除待办。");
         }
@@ -363,9 +368,10 @@ public sealed class MeetingService
         var allTodoIds = own.Concat(directTodos).Concat(indirectTodos).Select(t => t.Id).ToList();
         var attachmentMap = await LoadAttachmentMapAsync(minutes.Select(m => m.Id), allTodoIds, ct);
         var typeNames = await _meetingTypes.GetNameMapAsync(ct);
-        var ownDtos = SortTodos(own.Select(t => MapTodo(t, t.Meeting!, viewer, true, attachmentMap, typeNames))).ToList();
-        var directDtos = SortTodos(directTodos.Select(t => MapTodo(t, t.Meeting!, viewer, true, attachmentMap, typeNames))).ToList();
-        var indirectDtos = SortTodos(indirectTodos.Select(t => MapTodo(t, t.Meeting!, viewer, true, attachmentMap, typeNames))).ToList();
+        var viewerLevel = await _db.GetRoleLevelAsync(viewer.Role, ct);
+        var ownDtos = SortTodos(own.Select(t => MapTodo(t, t.Meeting!, viewer, viewerLevel, true, attachmentMap, typeNames))).ToList();
+        var directDtos = SortTodos(directTodos.Select(t => MapTodo(t, t.Meeting!, viewer, viewerLevel, true, attachmentMap, typeNames))).ToList();
+        var indirectDtos = SortTodos(indirectTodos.Select(t => MapTodo(t, t.Meeting!, viewer, viewerLevel, true, attachmentMap, typeNames))).ToList();
         var minuteBriefs = minutes.Select(m => new MeetingMinuteBriefDto(
             m.Id, m.Title, m.MeetingType, ResolveTypeName(typeNames, m.MeetingType), m.MeetingDate, m.Location, m.Host, m.Content, m.Decisions,
             m.Department?.Name ?? string.Empty, m.Section?.Name,
@@ -593,7 +599,8 @@ public sealed class MeetingService
         if (rows.Count > 2000) rows = rows.Take(2000).ToList();
         var assigneeFilter = q.AssigneeId;
         var statusFilter = NormalizeTodoStatus(q.TodoStatus);
-        var meetings = rows.Select(m => MapMeeting(m, viewer, assigneeFilter, statusFilter, null, typeNames))
+        var viewerLevel = await _db.GetRoleLevelAsync(viewer.Role, ct);
+        var meetings = rows.Select(m => MapMeeting(m, viewer, viewerLevel, assigneeFilter, statusFilter, null, typeNames))
             .Select(m => m with
             {
                 Content = RichTextSanitizer.ToPlainText(m.Content),
@@ -786,18 +793,18 @@ public sealed class MeetingService
         return specs;
     }
 
-    private static void EnsureMeetingEditor(MeetingMinute meeting, User viewer)
+    private static void EnsureMeetingEditor(MeetingMinute meeting, User viewer, string viewerLevel)
     {
-        if (viewer.Role == Roles.Admin || meeting.CreatedById == viewer.Id) return;
+        if (viewerLevel == Roles.Admin || meeting.CreatedById == viewer.Id) return;
         throw AppException.Forbidden("只有会议创建者或管理员可以修改会议纪要。");
     }
 
-    private static bool IsMeetingManager(MeetingMinute meeting, User viewer) =>
-        viewer.Role == Roles.Admin || meeting.CreatedById == viewer.Id;
+    private static bool IsMeetingManager(MeetingMinute meeting, User viewer, string viewerLevel) =>
+        viewerLevel == Roles.Admin || meeting.CreatedById == viewer.Id;
 
-    private static void EnsureTodoEditor(MeetingTodo todo, User viewer)
+    private static void EnsureTodoEditor(MeetingTodo todo, User viewer, string viewerLevel)
     {
-        if (viewer.Role == Roles.Admin || todo.Meeting?.CreatedById == viewer.Id || todo.AssigneeId == viewer.Id) return;
+        if (viewerLevel == Roles.Admin || todo.Meeting?.CreatedById == viewer.Id || todo.AssigneeId == viewer.Id) return;
         throw AppException.Forbidden("只有待办负责人、会议创建者或管理员可以维护该待办。");
     }
 
@@ -812,7 +819,7 @@ public sealed class MeetingService
     private static IEnumerable<MeetingTodoDto> SortTodos(IEnumerable<MeetingTodoDto> todos) =>
         todos.OrderBy(t => SortRank(t.Status)).ThenBy(t => t.DueDate ?? DateOnly.MaxValue).ThenBy(t => t.Id);
 
-    private async Task<MeetingTodoDto> GetTodoDtoAsync(long todoId, User viewer, CancellationToken ct)
+    private async Task<MeetingTodoDto> GetTodoDtoAsync(long todoId, User viewer, string viewerLevel, CancellationToken ct)
     {
         var todo = await _db.MeetingTodos.AsNoTracking()
             .Include(t => t.Meeting).ThenInclude(m => m!.Department)
@@ -828,7 +835,7 @@ public sealed class MeetingService
             ?? throw AppException.NotFound("MEETING_TODO_NOT_FOUND", "待办不存在。");
         var attachmentMap = await LoadAttachmentMapAsync(new[] { todo.MeetingId }, new[] { todo.Id }, ct);
         var typeNames = await _meetingTypes.GetNameMapAsync(ct);
-        return MapTodo(todo, todo.Meeting!, viewer, true, attachmentMap, typeNames);
+        return MapTodo(todo, todo.Meeting!, viewer, viewerLevel, true, attachmentMap, typeNames);
     }
 
     private async Task<Dictionary<(string EntityType, long EntityId), List<AttachmentDto>>> LoadAttachmentMapAsync(
@@ -859,33 +866,33 @@ public sealed class MeetingService
             ? name
             : code;
 
-    private MeetingMinuteDto MapMeeting(MeetingMinute m, User viewer, long? assigneeFilter, string? statusFilter,
+    private MeetingMinuteDto MapMeeting(MeetingMinute m, User viewer, string viewerLevel, long? assigneeFilter, string? statusFilter,
         Dictionary<(string EntityType, long EntityId), List<AttachmentDto>>? attachmentMap = null,
         IReadOnlyDictionary<string, string>? typeNames = null)
     {
         var todos = m.Todos.AsEnumerable();
         if (assigneeFilter.HasValue) todos = todos.Where(t => t.AssigneeId == assigneeFilter.Value);
         if (statusFilter is not null) todos = todos.Where(t => t.Status == statusFilter);
-        var mappedTodos = SortTodos(todos.Select(t => MapTodo(t, m, viewer, true, attachmentMap, typeNames))).ToList();
+        var mappedTodos = SortTodos(todos.Select(t => MapTodo(t, m, viewer, viewerLevel, true, attachmentMap, typeNames))).ToList();
         return new MeetingMinuteDto(
             m.Id, m.Title, m.MeetingType, ResolveTypeName(typeNames, m.MeetingType),
             m.DepartmentId, m.Department?.Name ?? string.Empty,
             m.SectionId, m.Section?.Name, m.ProjectId, m.Project?.CustomerName, m.Project?.ProjectCode, m.Project?.ProjectNumber,
             m.MeetingDate, m.Location, m.Host, m.Attendees, m.Content, m.Decisions,
             m.CreatedById, m.CreatedBy?.Name ?? string.Empty, m.CreatedAt.AsUtc(), m.UpdatedAt.AsUtc(),
-            viewer.Role == Roles.Admin || m.CreatedById == viewer.Id,
+            viewerLevel == Roles.Admin || m.CreatedById == viewer.Id,
             mappedTodos,
             attachmentMap is null
                 ? Array.Empty<AttachmentDto>()
                 : AttachmentsFor(attachmentMap, AttachmentEntityTypes.Meeting, m.Id));
     }
 
-    private MeetingTodoDto MapTodo(MeetingTodo t, MeetingMinute m, User viewer, bool includeLogs,
+    private MeetingTodoDto MapTodo(MeetingTodo t, MeetingMinute m, User viewer, string viewerLevel, bool includeLogs,
         Dictionary<(string EntityType, long EntityId), List<AttachmentDto>>? attachmentMap = null,
         IReadOnlyDictionary<string, string>? typeNames = null)
     {
         var isAssignee = t.AssigneeId == viewer.Id;
-        var isManager = viewer.Role == Roles.Admin || m.CreatedById == viewer.Id;
+        var isManager = viewerLevel == Roles.Admin || m.CreatedById == viewer.Id;
         var closed = t.Status == MeetingTodoStatuses.Closed;
         var canEdit = !closed && (isAssignee || isManager);
         var due = t.DueDate;

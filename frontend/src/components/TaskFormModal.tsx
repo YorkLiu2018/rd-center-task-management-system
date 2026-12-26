@@ -10,6 +10,7 @@ import { addDays, formatHours, todayStr } from '../lib/date';
 import { formatProjectLabel } from '../lib/project';
 import { invalidateTaskData } from '../lib/invalidation';
 import { normalizeRichText } from '../lib/richText';
+import { resolveRoleLevel } from '../lib/taskFlow';
 import { uploadPendingAttachments, type UploadFailure } from '../lib/attachment';
 import { AttachmentManager } from './AttachmentManager';
 import { Modal } from './Modal';
@@ -196,7 +197,8 @@ export function TaskFormModal({ open, onClose, task = null, defaultAssigneeId, o
     });
   };
 
-  const assigneeLocked = user?.role === 'member';
+  const roleLevel = resolveRoleLevel(user);
+  const assigneeLocked = roleLevel === 'member';
 
   return (
     <Modal
@@ -308,7 +310,7 @@ export function TaskFormModal({ open, onClose, task = null, defaultAssigneeId, o
           hint={
             assigneeLocked
               ? t('成员只能为自己创建任务。')
-              : user?.role === 'manager'
+              : roleLevel === 'manager'
                 ? t('部门经理只能分配给本部门成员；支持按姓名、用户名、部门或科室模糊搜索。')
                 : t('支持按姓名、用户名、部门或科室模糊搜索；负责人决定任务所属部门与科室。')
           }
@@ -321,7 +323,7 @@ export function TaskFormModal({ open, onClose, task = null, defaultAssigneeId, o
               setParentTaskId('');
             }}
             disabled={assigneeLocked}
-            departmentId={user?.role === 'manager' ? user.departmentId : ''}
+            departmentId={roleLevel === 'manager' ? (user?.departmentId ?? '') : ''}
             allowClear={!assigneeLocked}
             placeholder={t('输入姓名、用户名、部门或科室搜索负责人')}
             ariaLabel={t('负责人')}

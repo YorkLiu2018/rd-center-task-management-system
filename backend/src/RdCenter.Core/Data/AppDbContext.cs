@@ -24,6 +24,8 @@ public class AppDbContext : DbContext
     public DbSet<MeetingTodoLog> MeetingTodoLogs => Set<MeetingTodoLog>();
     public DbSet<Attachment> Attachments => Set<Attachment>();
     public DbSet<MeetingTypeConfig> MeetingTypeConfigs => Set<MeetingTypeConfig>();
+    public DbSet<RoleConfig> RoleConfigs => Set<RoleConfig>();
+    public DbSet<Feedback> Feedbacks => Set<Feedback>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -63,7 +65,7 @@ public class AppDbContext : DbContext
             e.HasKey(x => x.Id);
             e.Property(x => x.Username).HasMaxLength(64).IsRequired();
             e.Property(x => x.Name).HasMaxLength(64).IsRequired();
-            e.Property(x => x.Role).HasMaxLength(20).IsRequired();
+            e.Property(x => x.Role).HasMaxLength(32).IsRequired();
             e.Property(x => x.PasswordHash).HasMaxLength(256).IsRequired();
             e.HasIndex(x => x.Username).IsUnique().HasDatabaseName("ux_users_username");
             e.HasIndex(x => new { x.DepartmentId, x.Active }).HasDatabaseName("ix_users_department_id_active");
@@ -247,6 +249,44 @@ public class AppDbContext : DbContext
             e.HasIndex(x => x.UploadedById).HasDatabaseName("ix_attachments_uploaded_by_id");
             e.HasOne(x => x.UploadedBy).WithMany().HasForeignKey(x => x.UploadedById).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<Department>().WithMany().HasForeignKey(x => x.DepartmentId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<RoleConfig>(e =>
+        {
+            e.ToTable("roles");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Code).HasMaxLength(32).IsRequired();
+            e.Property(x => x.Name).HasMaxLength(64).IsRequired();
+            e.Property(x => x.Level).HasMaxLength(16).IsRequired();
+            e.HasIndex(x => x.Code).IsUnique().HasDatabaseName("ux_roles_code");
+            e.HasIndex(x => x.Name).IsUnique().HasDatabaseName("ux_roles_name");
+            e.HasIndex(x => new { x.Active, x.SortOrder }).HasDatabaseName("ix_roles_active_sort_order");
+            var seedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+            e.HasData(
+                new RoleConfig { Id = 1, Code = Roles.Admin, Name = "管理员", Level = Roles.Admin, Active = true, SortOrder = 10, IsSystem = true, CreatedAt = seedAt, UpdatedAt = seedAt },
+                new RoleConfig { Id = 2, Code = Roles.Manager, Name = "部门经理", Level = Roles.Manager, Active = true, SortOrder = 20, IsSystem = true, CreatedAt = seedAt, UpdatedAt = seedAt },
+                new RoleConfig { Id = 3, Code = Roles.Member, Name = "成员", Level = Roles.Member, Active = true, SortOrder = 30, IsSystem = true, CreatedAt = seedAt, UpdatedAt = seedAt });
+        });
+
+        modelBuilder.Entity<Feedback>(e =>
+        {
+            e.ToTable("feedbacks");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Title).HasMaxLength(200).IsRequired();
+            e.Property(x => x.Content).HasColumnType("longtext").IsRequired();
+            e.Property(x => x.Category).HasMaxLength(32).IsRequired();
+            e.Property(x => x.Status).HasMaxLength(20).IsRequired();
+            e.Property(x => x.HandlerNote).HasMaxLength(1000);
+            e.HasIndex(x => new { x.Status, x.CreatedAt }).HasDatabaseName("ix_feedbacks_status_created_at");
+            e.HasIndex(x => x.Category).HasDatabaseName("ix_feedbacks_category");
+            e.HasIndex(x => x.DepartmentId).HasDatabaseName("ix_feedbacks_department_id");
+            e.HasIndex(x => x.SectionId).HasDatabaseName("ix_feedbacks_section_id");
+            e.HasIndex(x => x.SubmitterId).HasDatabaseName("ix_feedbacks_submitter_id");
+            e.HasIndex(x => x.CreatedAt).HasDatabaseName("ix_feedbacks_created_at");
+            e.HasOne(x => x.Submitter).WithMany().HasForeignKey(x => x.SubmitterId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Department).WithMany().HasForeignKey(x => x.DepartmentId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Section).WithMany().HasForeignKey(x => x.SectionId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(x => x.ResolvedBy).WithMany().HasForeignKey(x => x.ResolvedById).OnDelete(DeleteBehavior.SetNull);
         });
 
         modelBuilder.Entity<SystemSetting>(e =>

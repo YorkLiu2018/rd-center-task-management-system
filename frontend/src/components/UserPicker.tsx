@@ -6,7 +6,7 @@ import { usersApi } from '../api/endpoints';
 import type { UserOption } from '../api/types';
 import { useI18n } from '../preferences/PreferencesContext';
 import { useDebouncedValue } from '../lib/hooks';
-import { roleLabel } from '../lib/taskFlow';
+import { roleByCode, roleNameOf, useRoles } from '../lib/roles';
 import { Avatar } from './ui';
 
 interface UserPickerProps {
@@ -69,6 +69,9 @@ export function UserPicker({
   ariaLabel,
 }: UserPickerProps) {
   const { t, locale } = useI18n();
+  const rolesQuery = useRoles();
+  const roleOptions = rolesQuery.data ?? [];
+  const isMemberRole = (code: string) => (roleByCode(roleOptions, code)?.level ?? code) === 'member';
   const rootRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -302,7 +305,7 @@ export function UserPicker({
                           <span className="user-picker-option-meta">
                             {option.departmentName}
                             {option.sectionName ? ` · ${option.sectionName}` : ''}
-                            {option.role && option.role !== 'member' ? ` · ${roleLabel(option.role)}` : ''}
+                            {option.role && !isMemberRole(option.role) ? ` · ${roleNameOf(roleOptions, option.role)}` : ''}
                           </span>
                         </span>
                       </button>

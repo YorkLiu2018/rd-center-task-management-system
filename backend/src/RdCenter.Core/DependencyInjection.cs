@@ -30,8 +30,11 @@ public static class DependencyInjection
         services.AddScoped<MeetingService>();
         services.AddScoped<AttachmentService>();
         services.AddScoped<MeetingTypeService>();
+        services.AddScoped<RoleService>();
+        services.AddScoped<FeedbackService>();
         services.AddScoped<BoardAnalyticsService>();
         services.AddSingleton<ReportExportService>();
+        services.AddSingleton<FeedbackExportService>();
         return services;
     }
 }

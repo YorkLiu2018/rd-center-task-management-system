@@ -7,6 +7,7 @@ import { ToastProvider } from './components/Toast';
 import { queryClient } from './lib/queryClient';
 import { BoardPage } from './pages/BoardPage';
 import { ContactPage } from './pages/ContactPage';
+import { FeedbackPage } from './pages/FeedbackPage';
 import { GuidePage } from './pages/GuidePage';
 import { LoadPage } from './pages/LoadPage';
 import { LoginPage } from './pages/LoginPage';
@@ -44,6 +45,7 @@ export default function App() {
                   <Route path="/summary" element={<SummaryPage />} />
                   <Route path="/load" element={<LoadPage />} />
                   <Route path="/reports" element={<ReportsPage />} />
+                  <Route path="/feedback" element={<FeedbackPage />} />
                   <Route path="/guide" element={<GuidePage />} />
                   <Route path="/contact" element={<ContactPage />} />
                   <Route

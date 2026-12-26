@@ -7,6 +7,7 @@ import type { TaskItem, TaskStatus } from '../api/types';
 import { useI18n } from '../preferences/PreferencesContext';
 import { invalidateTaskData } from '../lib/invalidation';
 import { ALLOWED_TRANSITIONS, statusLabel, transitionLabel } from '../lib/taskFlow';
+import { ExpandableTextarea } from './ExpandableTextarea';
 import { useToast } from './Toast';
 import { Button } from './ui';
 
@@ -131,7 +132,7 @@ export function StatusActions({ task, onChanged, showHint = true, canManage = tr
               {t('阻塞原因')}
               <span className="field-req"> *</span>
             </span>
-            <textarea
+            <ExpandableTextarea
               className="textarea"
               value={reason}
               onChange={(event) => setReason(event.target.value)}

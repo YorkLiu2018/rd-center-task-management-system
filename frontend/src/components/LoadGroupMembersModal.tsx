@@ -5,6 +5,7 @@ import { getErrorMessage } from '../api/client';
 import { departmentsApi, loadApi, projectsApi, usersApi } from '../api/endpoints';
 import type { LoadGroupDetail, UserOption } from '../api/types';
 import { formatProjectLabel } from '../lib/project';
+import { roleByCode, roleNameOf, useRoles } from '../lib/roles';
 import { roleLabel } from '../lib/taskFlow';
 import { useDebouncedValue } from '../lib/hooks';
 import { useI18n } from '../preferences/PreferencesContext';
@@ -22,6 +23,10 @@ export function LoadGroupMembersModal({ open, groupId, onClose }: LoadGroupMembe
   const { t } = useI18n();
   const toast = useToast();
   const queryClient = useQueryClient();
+  const rolesQuery = useRoles();
+  const roleOptions = rolesQuery.data ?? [];
+  const isMemberRole = (code: string | null | undefined) =>
+    !code || (roleByCode(roleOptions, code)?.level ?? code) === 'member';
 
   const [keyword, setKeyword] = useState('');
   const keywordDebounced = useDebouncedValue(keyword.trim(), 300);
@@ -204,7 +209,7 @@ export function LoadGroupMembersModal({ open, groupId, onClose }: LoadGroupMembe
                       </span>
                       <span className="load-current-meta">
                         {member.departmentName}
-                        {member.sectionName ? ` · ${member.sectionName}` : ''} · {roleLabel(member.role)}
+                        {member.sectionName ? ` · ${member.sectionName}` : ''} · {roleNameOf(roleOptions, member.role)}
                         {member.active ? '' : ` · ${t('已停用')}`}
                       </span>
                     </span>
@@ -286,9 +291,12 @@ export function LoadGroupMembersModal({ open, groupId, onClose }: LoadGroupMembe
                 aria-label={t('按角色筛选')}
               >
                 <option value="">{t('全部角色')}</option>
-                <option value="admin">{roleLabel('admin')}</option>
-                <option value="manager">{roleLabel('manager')}</option>
-                <option value="member">{roleLabel('member')}</option>
+                {roleOptions.map((item) => (
+                  <option key={item.code} value={item.code}>
+                    {roleLabel(item.code, item.name)}
+                    {item.active ? '' : `（${t('已停用')}）`}
+                  </option>
+                ))}
               </select>
             </div>
 
@@ -352,7 +360,7 @@ export function LoadGroupMembersModal({ open, groupId, onClose }: LoadGroupMembe
                           <span className="load-candidate-meta">
                             {candidate.departmentName}
                             {candidate.sectionName ? ` · ${candidate.sectionName}` : ''}
-                            {candidate.role && candidate.role !== 'member' ? ` · ${roleLabel(candidate.role)}` : ''}
+                            {!isMemberRole(candidate.role) ? ` · ${roleNameOf(roleOptions, candidate.role)}` : ''}
                           </span>
                         </span>
                         {isMember && <span className="load-member-tag">{t('已在分组')}</span>}

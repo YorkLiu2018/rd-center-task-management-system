@@ -354,7 +354,8 @@ public sealed class TaskService
         var assignee = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == req.AssigneeId, ct);
         if (assignee is null || !assignee.Active) throw AppException.BadRequest("ASSIGNEE_NOT_FOUND", "所选负责人不存在或已停用。");
 
-        EnsureCanAssign(user, assignee);
+        var level = await _db.GetRoleLevelAsync(user.Role, ct);
+        EnsureCanAssign(user, assignee, level);
         var parent = await ResolveParentAsync(req.ParentTaskId, assignee.DepartmentId, null, ct);
         var projectId = await _projects.ResolveForTaskAsync(req.ProjectId, null, ct);
 
@@ -399,7 +400,8 @@ public sealed class TaskService
         var user = await _db.RequireActiveUserAsync(actor, ct);
         var task = await _db.Tasks.FirstOrDefaultAsync(t => t.Id == id, ct)
             ?? throw AppException.NotFound("TASK_NOT_FOUND", "任务不存在。");
-        EnsureCanManage(task, user);
+        var level = await _db.GetRoleLevelAsync(user.Role, ct);
+        EnsureCanManage(task, user, level);
 
         var title = ServiceSupport.RequireText(req.Title, "任务标题", 200);
         var description = ServiceSupport.OptionalRichText(req.Description, "任务描述", 50000);
@@ -408,8 +410,8 @@ public sealed class TaskService
 
         var assignee = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == req.AssigneeId, ct);
         if (assignee is null || !assignee.Active) throw AppException.BadRequest("ASSIGNEE_NOT_FOUND", "所选负责人不存在或已停用。");
-        EnsureCanAssign(user, assignee);
-        if (user.Role == Roles.Member && req.AssigneeId != task.AssigneeId)
+        EnsureCanAssign(user, assignee, level);
+        if (level == Roles.Member && req.AssigneeId != task.AssigneeId)
         {
             throw AppException.Forbidden("成员不能将任务改派给他人。");
         }
@@ -442,7 +444,7 @@ public sealed class TaskService
         var user = await _db.RequireActiveUserAsync(actor, ct);
         var task = await _db.Tasks.FirstOrDefaultAsync(t => t.Id == id, ct)
             ?? throw AppException.NotFound("TASK_NOT_FOUND", "任务不存在。");
-        EnsureCanManage(task, user);
+        EnsureCanManage(task, user, await _db.GetRoleLevelAsync(user.Role, ct));
 
         var toStatus = req.ToStatus?.Trim();
         if (!TaskStatuses.IsValid(toStatus)) throw AppException.BadRequest("INVALID_STATUS", "目标状态不合法。");
@@ -499,7 +501,7 @@ public sealed class TaskService
         var user = await _db.RequireActiveUserAsync(actor, ct);
         var task = await _db.Tasks.FirstOrDefaultAsync(t => t.Id == id, ct)
             ?? throw AppException.NotFound("TASK_NOT_FOUND", "任务不存在。");
-        EnsureCanManage(task, user);
+        EnsureCanManage(task, user, await _db.GetRoleLevelAsync(user.Role, ct));
 
         if (await _db.WorkLogs.AnyAsync(w => w.TaskId == id, ct))
         {
@@ -522,26 +524,26 @@ public sealed class TaskService
         }
     }
 
-    private static void EnsureCanAssign(User actor, User assignee)
+    private static void EnsureCanAssign(User actor, User assignee, string level)
     {
-        if (actor.Role == Roles.Admin) return;
-        if (actor.Role == Roles.Manager)
+        if (level == Roles.Admin) return;
+        if (level == Roles.Manager)
         {
             if (assignee.DepartmentId != actor.DepartmentId)
                 throw AppException.Forbidden("部门经理只能将任务分配给本部门成员。");
             return;
         }
-        if (actor.Role == Roles.Member && assignee.Id != actor.Id)
+        if (level == Roles.Member && assignee.Id != actor.Id)
         {
             throw AppException.Forbidden("成员只能为自己创建或改派任务。");
         }
     }
 
-    private static void EnsureCanManage(TaskItem task, User actor)
+    private static void EnsureCanManage(TaskItem task, User actor, string level)
     {
-        var allowed = actor.Role == Roles.Admin
-            || (actor.Role == Roles.Manager && task.DepartmentId == actor.DepartmentId)
-            || (actor.Role == Roles.Member && task.AssigneeId == actor.Id);
+        var allowed = level == Roles.Admin
+            || (level == Roles.Manager && task.DepartmentId == actor.DepartmentId)
+            || (level == Roles.Member && task.AssigneeId == actor.Id);
         if (!allowed)
         {
             throw AppException.Forbidden("无权操作该任务：成员只能操作自己的任务，部门经理只能操作本部门任务。");

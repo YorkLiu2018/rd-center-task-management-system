@@ -216,15 +216,16 @@ public sealed class AttachmentService
     /// <summary>校验归属对象存在且当前用户有权修改其附件，返回附件应记录的 department_id。</summary>
     private async Task<long> AuthorizeEntityAsync(string type, long entityId, User user, bool modifying, CancellationToken ct)
     {
+        var level = await _db.GetRoleLevelAsync(user.Role, ct);
         switch (type)
         {
             case AttachmentEntityTypes.Task:
             {
                 var task = await _db.Tasks.AsNoTracking().FirstOrDefaultAsync(t => t.Id == entityId, ct)
                     ?? throw AppException.NotFound("TASK_NOT_FOUND", "任务不存在。");
-                var allowed = user.Role == Roles.Admin
-                    || (user.Role == Roles.Manager && task.DepartmentId == user.DepartmentId)
-                    || (user.Role == Roles.Member && task.AssigneeId == user.Id);
+                var allowed = level == Roles.Admin
+                    || (level == Roles.Manager && task.DepartmentId == user.DepartmentId)
+                    || (level == Roles.Member && task.AssigneeId == user.Id);
                 if (modifying && !allowed)
                 {
                     throw AppException.Forbidden("无权修改该任务的附件：成员只能操作自己的任务，部门经理只能操作本部门任务。");
@@ -237,7 +238,7 @@ public sealed class AttachmentService
                     .Select(m => new { m.Id, m.DepartmentId, m.CreatedById })
                     .FirstOrDefaultAsync(m => m.Id == entityId, ct)
                     ?? throw AppException.NotFound("MEETING_NOT_FOUND", "会议纪要不存在。");
-                var allowed = user.Role == Roles.Admin || meeting.CreatedById == user.Id;
+                var allowed = level == Roles.Admin || meeting.CreatedById == user.Id;
                 if (modifying && !allowed)
                 {
                     throw AppException.Forbidden("只有会议创建者或管理员可以修改会议纪要的附件。");
@@ -255,7 +256,7 @@ public sealed class AttachmentService
                     })
                     .FirstOrDefaultAsync(ct)
                     ?? throw AppException.NotFound("MEETING_TODO_NOT_FOUND", "待办不存在。");
-                var isManager = user.Role == Roles.Admin || todo.MeetingCreatedById == user.Id;
+                var isManager = level == Roles.Admin || todo.MeetingCreatedById == user.Id;
                 var isAssignee = todo.AssigneeId == user.Id;
                 if (modifying)
                 {

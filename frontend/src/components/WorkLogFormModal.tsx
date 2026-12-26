@@ -9,6 +9,7 @@ import { useI18n } from '../preferences/PreferencesContext';
 import { formatHours, todayStr } from '../lib/date';
 import { invalidateAfterWorkLogChange } from '../lib/invalidation';
 import { statusLabel } from '../lib/taskFlow';
+import { ExpandableTextarea } from './ExpandableTextarea';
 import { Modal } from './Modal';
 import { useToast } from './Toast';
 import { Button, EmptyState, Field, StatusBadge } from './ui';
@@ -234,7 +235,7 @@ export function WorkLogFormModal({ open, onClose, task = null, log = null, onSav
             className="span-2"
             hint={t('可选；写清今天完成了什么，方便站会追溯。单日合计不超过 24 小时。')}
           >
-            <textarea
+            <ExpandableTextarea
               className="textarea"
               value={note}
               onChange={(event) => setNote(event.target.value)}

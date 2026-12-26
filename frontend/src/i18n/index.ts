@@ -105,6 +105,17 @@ const EN_ERROR_MESSAGES: Record<string, string> = {
   MEETING_TYPE_SYSTEM: 'Built-in meeting types cannot be deleted. Rename or disable them instead.',
   MEETING_TYPE_IN_USE: 'This meeting type is used by existing meeting minutes and cannot be deleted. Disable it instead.',
   MEETING_TYPE_REQUIRED: 'At least one active meeting type must remain available.',
+  ROLE_EXISTS: 'A role with this name already exists.',
+  ROLE_NOT_FOUND: 'Role not found.',
+  ROLE_SYSTEM: 'Built-in roles cannot be deleted. Rename or disable them instead.',
+  ROLE_SYSTEM_LEVEL_LOCKED: 'The permission level of built-in roles cannot be changed.',
+  ROLE_IN_USE: 'This role is assigned to members and cannot be deleted. Disable it instead.',
+  ROLE_REQUIRED: 'At least one active role must remain available.',
+  ROLE_INACTIVE: 'The selected role is disabled. Please choose another active role.',
+  FEEDBACK_NOT_FOUND: 'Feedback not found.',
+  INVALID_FEEDBACK_CATEGORY: 'Unsupported feedback category.',
+  INVALID_FEEDBACK_STATUS: 'Unsupported feedback status.',
+  FEEDBACK_RESOLVED: 'Resolved feedback can no longer be edited. Change its status first.',
 };
 
 export function localizeError(locale: Locale, code: string | undefined, status: number | undefined, fallback: string): string {

@@ -9,6 +9,7 @@ import {
   ListTodo,
   LogOut,
   Mail,
+  MessageSquare,
   Settings,
   StickyNote,
   Sunrise,
@@ -16,7 +17,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import { useI18n } from '../preferences/PreferencesContext';
-import { roleLabel } from '../lib/taskFlow';
+import { resolveRoleLevel, roleLabel } from '../lib/taskFlow';
 import { PreferenceControls } from './PreferencesControls';
 import { Avatar } from './ui';
 
@@ -43,6 +44,7 @@ const ADMIN_NAV: NavItem[] = [
 ];
 
 const SUPPORT_NAV: NavItem[] = [
+  { to: '/feedback', label: '意见反馈', icon: MessageSquare },
   { to: '/guide', label: '使用说明', icon: BookOpen },
   { to: '/contact', label: '联系我们', icon: Mail },
 ];
@@ -93,7 +95,7 @@ export function AppShell() {
           {MAIN_NAV.map(renderNavItem)}
         </nav>
 
-        {user.role === 'admin' && (
+        {resolveRoleLevel(user) === 'admin' && (
           <nav className="nav nav-secondary" aria-label={t('管理中心')}>
             <p className="nav-label">{t('管理中心')}</p>
             {ADMIN_NAV.map(renderNavItem)}
@@ -115,8 +117,8 @@ export function AppShell() {
             <Avatar name={user.name} id={user.id} size="md" />
             <div className="user-chip-text">
               <p className="user-chip-name">{user.name}</p>
-              <p className="user-chip-role" title={`${roleLabel(user.role)} · ${deptSection}`}>
-                {roleLabel(user.role)} · {deptSection}
+              <p className="user-chip-role" title={`${roleLabel(user.role, user.roleName)} · ${deptSection}`}>
+                {roleLabel(user.role, user.roleName)} · {deptSection}
               </p>
             </div>
           </div>

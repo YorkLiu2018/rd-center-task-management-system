@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { useI18n } from '../preferences/PreferencesContext';
+import { ExpandableTextarea } from './ExpandableTextarea';
 import { Modal } from './Modal';
 import { Button } from './ui';
 
@@ -73,7 +74,7 @@ export function BlockedReasonModal({ open, taskTitle, pending, error, onCancel, 
             {t('阻塞原因')}
             <span className="field-req"> *</span>
           </span>
-          <textarea
+          <ExpandableTextarea
             className="textarea"
             data-autofocus="true"
             value={reason}

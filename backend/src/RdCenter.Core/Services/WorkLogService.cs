@@ -141,7 +141,7 @@ public sealed class WorkLogService
         var user = await _db.RequireActiveUserAsync(actor, ct);
         var log = await _db.WorkLogs.FirstOrDefaultAsync(w => w.Id == id, ct)
             ?? throw AppException.NotFound("WORK_LOG_NOT_FOUND", "工时记录不存在。");
-        EnsureCanModify(log, user);
+        EnsureCanModify(log, user, await _db.GetRoleLevelAsync(user.Role, ct));
 
         ValidateDate(req.LogDate);
         var hours = ServiceSupport.RequireHours(req.Hours, MinHours, MaxDailyHours, "工时");
@@ -171,7 +171,7 @@ public sealed class WorkLogService
         var user = await _db.RequireActiveUserAsync(actor, ct);
         var log = await _db.WorkLogs.FirstOrDefaultAsync(w => w.Id == id, ct)
             ?? throw AppException.NotFound("WORK_LOG_NOT_FOUND", "工时记录不存在。");
-        EnsureCanModify(log, user);
+        EnsureCanModify(log, user, await _db.GetRoleLevelAsync(user.Role, ct));
 
         var ownerId = log.UserId;
         _db.WorkLogs.Remove(log);
@@ -189,9 +189,9 @@ public sealed class WorkLogService
         }
     }
 
-    private static void EnsureCanModify(WorkLog log, User actor)
+    private static void EnsureCanModify(WorkLog log, User actor, string level)
     {
-        if (actor.Role == Roles.Admin || log.UserId == actor.Id) return;
+        if (level == Roles.Admin || log.UserId == actor.Id) return;
         throw AppException.Forbidden("只能修改或删除自己的工时记录。");
     }
 

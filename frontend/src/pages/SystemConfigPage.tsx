@@ -15,20 +15,31 @@ import {
   Search,
   ShieldCheck,
   Trash2,
+  UserCog,
   UsersRound,
   X,
 } from 'lucide-react';
 import { getErrorMessage } from '../api/client';
 import { configApi } from '../api/endpoints';
-import type { BatchConfigChanges, DepartmentAdmin, MeetingTypeAdmin, ProjectAdmin, SectionAdmin } from '../api/types';
+import type {
+  BatchConfigChanges,
+  DepartmentAdmin,
+  MeetingTypeAdmin,
+  ProjectAdmin,
+  RoleAdmin,
+  RoleLevel,
+  SaveRolePayload,
+  SectionAdmin,
+} from '../api/types';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Modal } from '../components/Modal';
 import { useToast } from '../components/Toast';
 import { Button, EmptyState, ErrorPane, Field, LoadingPane, PageHeader } from '../components/ui';
+import { ROLE_LEVEL_OPTIONS, roleLevelLabel, rolePillClass } from '../lib/roles';
 import { roleLabel } from '../lib/taskFlow';
 import { useI18n } from '../preferences/PreferencesContext';
 
-type ConfigTab = 'departments' | 'sections' | 'projects' | 'meetingTypes' | 'contact' | 'roles';
+type ConfigTab = 'departments' | 'sections' | 'projects' | 'meetingTypes' | 'roleConfigs' | 'contact' | 'roles';
 
 interface DepartmentFormState {
   open: boolean;
@@ -46,6 +57,10 @@ interface MeetingTypeFormState {
   open: boolean;
   target: MeetingTypeAdmin | null;
 }
+interface RoleFormState {
+  open: boolean;
+  target: RoleAdmin | null;
+}
 
 export function SystemConfigPage() {
   const { t } = useI18n();
@@ -59,19 +74,25 @@ export function SystemConfigPage() {
   const [meetingTypeForm, setMeetingTypeForm] = useState<MeetingTypeFormState>({ open: false, target: null });
   const [deleteMeetingType, setDeleteMeetingType] = useState<MeetingTypeAdmin | null>(null);
   const [deleteMeetingTypeError, setDeleteMeetingTypeError] = useState('');
+  const [roleForm, setRoleForm] = useState<RoleFormState>({ open: false, target: null });
+  const [deleteRole, setDeleteRole] = useState<RoleAdmin | null>(null);
+  const [deleteRoleError, setDeleteRoleError] = useState('');
 
   const [deptSearch, setDeptSearch] = useState('');
   const [sectionSearch, setSectionSearch] = useState('');
   const [projectSearch, setProjectSearch] = useState('');
   const [meetingTypeSearch, setMeetingTypeSearch] = useState('');
+  const [roleSearch, setRoleSearch] = useState('');
   const [selectedDepts, setSelectedDepts] = useState<number[]>([]);
   const [selectedSections, setSelectedSections] = useState<number[]>([]);
   const [selectedProjects, setSelectedProjects] = useState<number[]>([]);
   const [selectedMeetingTypes, setSelectedMeetingTypes] = useState<number[]>([]);
+  const [selectedRoles, setSelectedRoles] = useState<number[]>([]);
   const [deptSort, setDeptSort] = useState('');
   const [sectionSort, setSectionSort] = useState('');
   const [projectSort, setProjectSort] = useState('');
   const [meetingTypeSort, setMeetingTypeSort] = useState('');
+  const [roleSort, setRoleSort] = useState('');
 
   const departmentsQuery = useQuery({
     queryKey: ['config', 'departments'],
@@ -93,11 +114,16 @@ export function SystemConfigPage() {
     queryKey: ['config', 'settings'],
     queryFn: () => configApi.settings(),
   });
+  const rolesConfigQuery = useQuery({
+    queryKey: ['config', 'roles'],
+    queryFn: () => configApi.roles(),
+  });
 
   const departments = departmentsQuery.data ?? [];
   const sections = sectionsQuery.data ?? [];
   const projects = projectsQuery.data ?? [];
   const meetingTypes = meetingTypesQuery.data ?? [];
+  const rolesConfig = rolesConfigQuery.data ?? [];
 
   const filteredDepartments = useMemo(() => {
     const term = deptSearch.trim().toLowerCase();
@@ -128,6 +154,17 @@ export function SystemConfigPage() {
       : meetingTypes;
   }, [meetingTypes, meetingTypeSearch]);
 
+  const filteredRoles = useMemo(() => {
+    const term = roleSearch.trim().toLowerCase();
+    if (!term) return rolesConfig;
+    return rolesConfig.filter(
+      (role) =>
+        role.name.toLowerCase().includes(term) ||
+        role.code.toLowerCase().includes(term) ||
+        roleLevelLabel(role.level).toLowerCase().includes(term),
+    );
+  }, [rolesConfig, roleSearch]);
+
   useEffect(() => {
     setSelectedDepts([]);
   }, [deptSearch]);
@@ -140,13 +177,17 @@ export function SystemConfigPage() {
   useEffect(() => {
     setSelectedMeetingTypes([]);
   }, [meetingTypeSearch]);
+  useEffect(() => {
+    setSelectedRoles([]);
+  }, [roleSearch]);
 
-  type BatchKind = 'dept' | 'section' | 'project' | 'meetingType';
+  type BatchKind = 'dept' | 'section' | 'project' | 'meetingType' | 'role';
   const batchMutation = useMutation({
     mutationFn: async (vars: { kind: BatchKind; ids: number[]; changes: BatchConfigChanges }) => {
       if (vars.kind === 'dept') return configApi.batchDepartments(vars.ids, vars.changes);
       if (vars.kind === 'section') return configApi.batchSections(vars.ids, vars.changes);
       if (vars.kind === 'project') return configApi.batchProjects(vars.ids, vars.changes);
+      if (vars.kind === 'role') return configApi.batchRoles(vars.ids, vars.changes);
       return configApi.batchMeetingTypes(vars.ids, vars.changes);
     },
     onSuccess: (result, vars) => {
@@ -156,7 +197,10 @@ export function SystemConfigPage() {
       if (vars.kind === 'project') setSelectedProjects([]);
       if (vars.kind === 'meetingType') setSelectedMeetingTypes([]);
       if (vars.kind === 'meetingType') refreshMeetingTypes();
-      else refreshOrg();
+      else if (vars.kind === 'role') {
+        setSelectedRoles([]);
+        refreshRoles();
+      } else refreshOrg();
     },
     onError: (error) => toast.error(getErrorMessage(error)),
   });
@@ -170,6 +214,17 @@ export function SystemConfigPage() {
       refreshMeetingTypes();
     },
     onError: (error) => setDeleteMeetingTypeError(getErrorMessage(error)),
+  });
+
+  const deleteRoleMutation = useMutation({
+    mutationFn: (id: number) => configApi.deleteRole(id),
+    onSuccess: () => {
+      toast.success(t('角色已删除'));
+      setDeleteRole(null);
+      setDeleteRoleError('');
+      refreshRoles();
+    },
+    onError: (error) => setDeleteRoleError(getErrorMessage(error)),
   });
 
   const toggleId = (id: number, setter: Dispatch<SetStateAction<number[]>>) =>
@@ -203,6 +258,13 @@ export function SystemConfigPage() {
     queryClient.invalidateQueries({ queryKey: ['board'] });
   };
 
+  const refreshRoles = () => {
+    queryClient.invalidateQueries({ queryKey: ['config', 'roles'] });
+    queryClient.invalidateQueries({ queryKey: ['roles'] });
+    queryClient.invalidateQueries({ queryKey: ['users'] });
+    queryClient.invalidateQueries({ queryKey: ['team'] });
+  };
+
   const refreshOrg = () => {
     queryClient.invalidateQueries({ queryKey: ['config', 'departments'] });
     queryClient.invalidateQueries({ queryKey: ['config', 'sections'] });
@@ -220,6 +282,7 @@ export function SystemConfigPage() {
     { id: 'sections', label: t('科室管理'), icon: <Layers size={15} aria-hidden="true" /> },
     { id: 'projects', label: t('项目管理'), icon: <Briefcase size={15} aria-hidden="true" /> },
     { id: 'meetingTypes', label: t('会议类型'), icon: <MessageSquare size={15} aria-hidden="true" /> },
+    { id: 'roleConfigs', label: t('角色管理'), icon: <UserCog size={15} aria-hidden="true" /> },
     { id: 'contact', label: t('联系信息'), icon: <Mail size={15} aria-hidden="true" /> },
     { id: 'roles', label: t('角色与口径说明'), icon: <ShieldCheck size={15} aria-hidden="true" /> },
   ];
@@ -228,7 +291,7 @@ export function SystemConfigPage() {
     <div className="page config-page">
       <PageHeader
         title={t('系统配置')}
-        description={t('统一维护部门、科室、项目、会议类型、角色说明与「联系我们」展示信息。所有成员归属、筛选下拉、会议类型选项与报表选项均读取此处配置。')}
+        description={t('统一维护部门、科室、项目、会议类型、角色与「联系我们」展示信息；「角色管理」中配置并启用的角色会出现在成员管理的角色下拉选项中。')}
       />
 
       <div className="config-tabs" role="tablist" aria-label={t('系统配置分区')}>
@@ -722,12 +785,137 @@ export function SystemConfigPage() {
         />
       )}
 
+      {tab === 'roleConfigs' && (
+        <section className="panel config-panel" role="tabpanel" aria-label={t('角色管理')}>
+          <header className="panel-head">
+            <div>
+              <h2 className="panel-title">{t('角色管理')}</h2>
+              <p className="panel-sub">{t('配置成员管理「角色」下拉选项（如部门经理、总监等）；每个角色绑定一个权限级别模板，权限按级别生效。停用后不再出现在新分配角色的下拉选项中，历史成员仍显示原角色名称。')}</p>
+            </div>
+            <Button
+              variant="primary"
+              icon={<Plus size={15} />}
+              onClick={() => setRoleForm({ open: true, target: null })}
+            >
+              {t('新增角色')}
+            </Button>
+          </header>
+          <ConfigBatchBar
+            search={roleSearch}
+            onSearch={setRoleSearch}
+            placeholder={t('搜索角色名称、编码或权限级别')}
+            selectedCount={selectedRoles.length}
+            totalCount={filteredRoles.length}
+            onSelectAll={() => selectAllIds(filteredRoles.map((role) => role.id), setSelectedRoles)}
+            onInvert={() => invertIds(filteredRoles.map((role) => role.id), selectedRoles, setSelectedRoles)}
+            onClear={() => setSelectedRoles([])}
+            onEnable={() => runBatch('role', selectedRoles, { setActive: true, active: true })}
+            onDisable={() => runBatch('role', selectedRoles, { setActive: true, active: false })}
+            sortValue={roleSort}
+            onSortChange={setRoleSort}
+            onSort={() => runSortBatch('role', selectedRoles, roleSort, () => toast.error(t('排序需为 0-9999 的整数。')))}
+            pending={batchMutation.isPending}
+          />
+          {rolesConfigQuery.isLoading ? (
+            <LoadingPane label={t('正在加载角色…')} />
+          ) : rolesConfigQuery.isError ? (
+            <ErrorPane message={getErrorMessage(rolesConfigQuery.error)} onRetry={() => void rolesConfigQuery.refetch()} />
+          ) : filteredRoles.length === 0 ? (
+            <EmptyState title={t('没有符合条件的角色')} description={t('换一个关键词试试。')} />
+          ) : (
+            <div className="table-scroll">
+              <table className="data-table config-table">
+                <thead>
+                  <tr>
+                    <th className="checkbox-cell">
+                      <input
+                        type="checkbox"
+                        checked={filteredRoles.length > 0 && filteredRoles.every((role) => selectedRoles.includes(role.id))}
+                        onChange={() => selectAllIds(filteredRoles.map((role) => role.id), setSelectedRoles)}
+                        aria-label={t('全选角色')}
+                      />
+                    </th>
+                    <th>{t('角色名称')}</th>
+                    <th>{t('权限级别')}</th>
+                    <th className="num">{t('排序')}</th>
+                    <th className="num">{t('成员数')}</th>
+                    <th>{t('状态')}</th>
+                    <th className="th-actions">{t('操作')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredRoles.map((role) => (
+                    <tr key={role.id} className={`${role.active ? '' : 'row-inactive'} ${selectedRoles.includes(role.id) ? 'row-selected' : ''}`}>
+                      <td className="checkbox-cell">
+                        <input
+                          type="checkbox"
+                          checked={selectedRoles.includes(role.id)}
+                          onChange={() => toggleId(role.id, setSelectedRoles)}
+                          aria-label={t('选择角色 {name}', { name: role.name })}
+                        />
+                      </td>
+                      <td>
+                        <span className={rolePillClass(rolesConfig, role.code)}>{roleLabel(role.code, role.name)}</span>
+                        {role.isSystem && <span className="config-system-tag">{t('系统内置')}</span>}
+                        <span className="config-role-code">{role.code}</span>
+                      </td>
+                      <td>{roleLevelLabel(role.level)}</td>
+                      <td className="num">{role.sortOrder}</td>
+                      <td className="num">{role.userCount}</td>
+                      <td>
+                        {role.active ? (
+                          <span className="account-state is-active">
+                            <span className="state-dot" aria-hidden="true" />
+                            {t('启用中')}
+                          </span>
+                        ) : (
+                          <span className="account-state is-inactive">
+                            <span className="state-dot" aria-hidden="true" />
+                            {t('已停用')}
+                          </span>
+                        )}
+                      </td>
+                      <td className="cell-actions">
+                        <button
+                          type="button"
+                          className="row-action"
+                          title={t('编辑角色')}
+                          aria-label={t('编辑角色 {name}', { name: role.name })}
+                          onClick={() => setRoleForm({ open: true, target: role })}
+                        >
+                          <Edit3 size={15} />
+                        </button>
+                        {!role.isSystem && (
+                          <button
+                            type="button"
+                            className="row-action row-action-danger"
+                            title={role.userCount > 0 ? t('已被成员引用，不能删除，可停用') : t('删除角色')}
+                            aria-label={t('删除角色 {name}', { name: role.name })}
+                            disabled={role.userCount > 0 || deleteRoleMutation.isPending}
+                            onClick={() => {
+                              setDeleteRoleError('');
+                              setDeleteRole(role);
+                            }}
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
+
       {tab === 'roles' && (
         <section className="panel config-panel" role="tabpanel" aria-label={t('角色与口径说明')}>
           <header className="panel-head">
             <div>
               <h2 className="panel-title">{t('角色与权限说明')}</h2>
-              <p className="panel-sub">{t('系统采用最小角色模型，不提供细粒度权限配置；如需调整成员角色，请前往「成员管理」。')}</p>
+              <p className="panel-sub">{t('系统内置管理员、部门经理、成员三个权限级别模板；自定义角色请在「角色管理」中新增并绑定权限级别，成员角色请前往「成员管理」调整。')}</p>
             </div>
           </header>
           <div className="config-roles">
@@ -766,6 +954,10 @@ export function SystemConfigPage() {
               <Info size={15} aria-hidden="true" /> {t('固定口径（只读）')}
             </h3>
             <dl className="config-fact-grid">
+              <div>
+                <dt>{t('角色配置')}</dt>
+                <dd>{t('在「角色管理」维护成员管理的角色下拉选项；每个角色绑定 admin / manager / member 权限级别，启用角色可被选择，内置角色不可删除')}</dd>
+              </div>
               <div>
                 <dt>{t('工时唯一真相源')}</dt>
                 <dd>{t('work_logs；任务实际工时由数据库触发器自动汇总，禁止直接改写')}</dd>
@@ -841,6 +1033,17 @@ export function SystemConfigPage() {
         }}
       />
 
+      <RoleFormModal
+        open={roleForm.open}
+        target={roleForm.target}
+        onClose={() => setRoleForm({ open: false, target: null })}
+        onSaved={() => {
+          refreshRoles();
+          toast.success(roleForm.target ? t('角色已更新') : t('角色已创建'));
+          setRoleForm({ open: false, target: null });
+        }}
+      />
+
       <ConfirmDialog
         open={deleteMeetingType !== null}
         title={t('删除会议类型')}
@@ -859,6 +1062,26 @@ export function SystemConfigPage() {
         }}
       >
         {deleteMeetingTypeError && <p className="confirm-error" role="alert">{deleteMeetingTypeError}</p>}
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={deleteRole !== null}
+        title={t('删除角色')}
+        description={deleteRole ? t('确认删除角色「{name}」？删除后成员管理中将不再出现该角色选项，且不可恢复。', { name: deleteRole.name }) : undefined}
+        confirmLabel={t('确认删除')}
+        danger
+        pending={deleteRoleMutation.isPending}
+        onCancel={() => {
+          if (!deleteRoleMutation.isPending) {
+            setDeleteRole(null);
+            setDeleteRoleError('');
+          }
+        }}
+        onConfirm={() => {
+          if (deleteRole) deleteRoleMutation.mutate(deleteRole.id);
+        }}
+      >
+        {deleteRoleError && <p className="confirm-error" role="alert">{deleteRoleError}</p>}
       </ConfirmDialog>
     </div>
   );
@@ -1104,6 +1327,163 @@ function MeetingTypeFormModal({
             <span>
               <span className="checkbox-title">{t('启用中')}</span>
               <span className="checkbox-hint">{t('停用后新建会议不能再选择该会议类型。')}</span>
+            </span>
+          </label>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function RoleFormModal({
+  open,
+  target,
+  onClose,
+  onSaved,
+}: {
+  open: boolean;
+  target: RoleAdmin | null;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const { t } = useI18n();
+  const isEdit = Boolean(target);
+  const [name, setName] = useState('');
+  const [level, setLevel] = useState<RoleLevel>('member');
+  const [sortOrder, setSortOrder] = useState('0');
+  const [active, setActive] = useState(true);
+  const [formError, setFormError] = useState('');
+  const [nameError, setNameError] = useState('');
+
+  useEffect(() => {
+    if (!open) return;
+    setName(target?.name ?? '');
+    setLevel(target?.level ?? 'member');
+    setSortOrder(String(target?.sortOrder ?? 0));
+    setActive(target?.active ?? true);
+    setFormError('');
+    setNameError('');
+  }, [open, target]);
+
+  const levelLocked = Boolean(isEdit && target?.isSystem);
+  const selectedLevelHint = ROLE_LEVEL_OPTIONS.find((item) => item.value === level)?.hint ?? '';
+
+  const mutation = useMutation({
+    mutationFn: () => {
+      const payload: SaveRolePayload = {
+        name: name.trim(),
+        level,
+        sortOrder: Number(sortOrder) || 0,
+        active,
+      };
+      return isEdit && target ? configApi.updateRole(target.id, payload) : configApi.createRole(payload);
+    },
+    onSuccess: onSaved,
+    onError: (error) => setFormError(getErrorMessage(error)),
+  });
+
+  const handleSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    setFormError('');
+    if (!name.trim()) {
+      setNameError(t('请填写角色名称。'));
+      return;
+    }
+    if (name.trim().length > 64) {
+      setNameError(t('角色名称不能超过 64 个字符。'));
+      return;
+    }
+    const order = Number(sortOrder);
+    if (!Number.isInteger(order) || order < 0 || order > 9999) {
+      setFormError(t('排序需为 0-9999 的整数。'));
+      return;
+    }
+    setNameError('');
+    mutation.mutate();
+  };
+
+  return (
+    <Modal
+      open={open}
+      onClose={() => {
+        if (!mutation.isPending) onClose();
+      }}
+      title={isEdit ? t('编辑角色') : t('新增角色')}
+      description={
+        isEdit
+          ? t('修改角色名称、权限级别、排序或启用状态；修改权限级别后该角色下成员需重新登录生效。')
+          : t('新增的角色启用后会出现在「成员管理」的角色下拉选项中，并按所绑定的权限级别生效。')
+      }
+      size="sm"
+      busy={mutation.isPending}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose} disabled={mutation.isPending}>
+            {t('取消')}
+          </Button>
+          <Button variant="primary" type="submit" form="role-form" loading={mutation.isPending}>
+            {isEdit ? t('保存修改') : t('创建角色')}
+          </Button>
+        </>
+      }
+    >
+      <form id="role-form" className="form-grid" onSubmit={handleSubmit} noValidate>
+        {formError && (
+          <div className="form-error span-2" role="alert">
+            <AlertCircle size={16} aria-hidden="true" />
+            <span>{formError}</span>
+          </div>
+        )}
+        <Field label={t('角色名称')} required error={nameError} className="span-2">
+          <input
+            className="input"
+            data-autofocus="true"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            maxLength={64}
+            placeholder={t('例如：技术总监、测试经理')}
+          />
+        </Field>
+        <Field
+          label={t('权限级别')}
+          required
+          className="span-2"
+          hint={
+            levelLocked
+              ? t('内置角色的权限级别固定，不能修改；可修改名称、排序或启用状态。')
+              : `${t('权限按级别生效：')}${t(selectedLevelHint)}`
+          }
+        >
+          <select
+            className="select"
+            value={level}
+            disabled={levelLocked}
+            onChange={(event) => setLevel(event.target.value as RoleLevel)}
+          >
+            {ROLE_LEVEL_OPTIONS.map((item) => (
+              <option key={item.value} value={item.value}>
+                {t(item.label)}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label={t('排序')} hint={t('数字越小越靠前（0-9999）')}>
+          <input
+            className="input"
+            type="number"
+            min={0}
+            max={9999}
+            value={sortOrder}
+            onChange={(event) => setSortOrder(event.target.value)}
+          />
+        </Field>
+        <div className="field">
+          <span className="field-label">{t('状态')}</span>
+          <label className="checkbox-row">
+            <input type="checkbox" checked={active} onChange={(event) => setActive(event.target.checked)} />
+            <span>
+              <span className="checkbox-title">{t('启用中')}</span>
+              <span className="checkbox-hint">{t('停用后新建成员不能再选择该角色，历史成员仍保留原角色名称。')}</span>
             </span>
           </label>
         </div>

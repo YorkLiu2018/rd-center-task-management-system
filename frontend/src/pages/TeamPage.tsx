@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ChevronDown,
@@ -24,6 +24,7 @@ import { Avatar, Button, EmptyState, ErrorPane, Field, LoadingPane, PageHeader, 
 import { useDebouncedValue } from '../lib/hooks';
 import { invalidateUsers } from '../lib/invalidation';
 import { formatProjectLabel } from '../lib/project';
+import { activeRoles, roleNameOf, rolePillClass, useRoles } from '../lib/roles';
 import { roleLabel } from '../lib/taskFlow';
 import { useI18n } from '../preferences/PreferencesContext';
 
@@ -33,6 +34,8 @@ export function TeamPage() {
   const { t } = useI18n();
   const toast = useToast();
   const queryClient = useQueryClient();
+  const rolesQuery = useRoles();
+  const roleOptions = rolesQuery.data ?? [];
   const [keyword, setKeyword] = useState('');
   const keywordDebounced = useDebouncedValue(keyword.trim(), 300);
   const [departmentId, setDepartmentId] = useState<number | ''>('');
@@ -208,18 +211,20 @@ export function TeamPage() {
       />
 
       <div className="role-strip" aria-label={t('角色权限说明')}>
-        {(['admin', 'manager', 'member'] as Role[]).map((item) => (
-          <div key={item} className="role-strip-item">
-            <span className={`role-pill role-${item}`}>{roleLabel(item)}</span>
-            <span className="role-strip-desc">
-              {item === 'admin'
-                ? t('全部部门任务、成员账号、密码修改/复位、系统配置与看板全量刷新')
-                : item === 'manager'
-                  ? t('本部门任务创建 / 改派 / 流转，本部门看板刷新')
-                  : t('仅操作自己负责的任务与工时，可查看全员看板')}
-            </span>
-          </div>
-        ))}
+        {roleOptions
+          .filter((item) => item.active)
+          .map((item) => (
+            <div key={item.code} className="role-strip-item">
+              <span className={rolePillClass(roleOptions, item.code)}>{roleLabel(item.code, item.name)}</span>
+              <span className="role-strip-desc">
+                {item.level === 'admin'
+                  ? t('全部部门任务、成员账号、密码修改/复位、系统配置与角色配置、全量刷新')
+                  : item.level === 'manager'
+                    ? t('本部门任务创建 / 改派 / 流转，本部门看板刷新')
+                    : t('仅操作自己负责的任务与工时，可查看全员看板')}
+              </span>
+            </div>
+          ))}
       </div>
 
       <div className="filter-bar team-filter-bar" role="search" aria-label={t('成员筛选')}>
@@ -265,9 +270,12 @@ export function TeamPage() {
           aria-label={t('按角色筛选')}
         >
           <option value="">{t('全部角色')}</option>
-          <option value="admin">{roleLabel('admin')}</option>
-          <option value="manager">{roleLabel('manager')}</option>
-          <option value="member">{roleLabel('member')}</option>
+          {roleOptions.map((item) => (
+            <option key={item.code} value={item.code}>
+              {roleLabel(item.code, item.name)}
+              {item.active ? '' : `（${t('已停用')}）`}
+            </option>
+          ))}
         </select>
         <select
           className="select filter-select"
@@ -467,7 +475,7 @@ export function TeamPage() {
                       <td>{item.departmentName}</td>
                       <td className="cell-muted">{item.sectionName ?? '—'}</td>
                       <td>
-                        <span className={`role-pill role-${item.role}`}>{roleLabel(item.role)}</span>
+                        <span className={rolePillClass(roleOptions, item.role)}>{roleNameOf(roleOptions, item.role)}</span>
                       </td>
                       <td className="cell-leader">{item.directLeaderName ?? '—'}</td>
                       <td className="cell-leader">{item.indirectLeaderName ?? '—'}</td>
@@ -574,6 +582,11 @@ function BatchUserEditModal({
 }) {
   const { t } = useI18n();
   const toast = useToast();
+  const rolesQuery = useRoles();
+  const allRoles = rolesQuery.data ?? [];
+  const roleOptions = activeRoles(allRoles);
+  const rolesRef = useRef(allRoles);
+  rolesRef.current = allRoles;
   const [useDept, setUseDept] = useState(false);
   const [departmentId, setDepartmentId] = useState(0);
   const [sectionId, setSectionId] = useState(0);
@@ -603,7 +616,11 @@ function BatchUserEditModal({
     setDepartmentId(0);
     setSectionId(0);
     setUseRole(false);
-    setRole('member');
+    setRole(
+      rolesRef.current.find((item) => item.code === 'member' && item.active)?.code ??
+        rolesRef.current.find((item) => item.active)?.code ??
+        'member',
+    );
     setUseActive(false);
     setActive(true);
     setUseDirect(false);
@@ -745,9 +762,11 @@ function BatchUserEditModal({
           </label>
           {useRole && (
             <select className="select" value={role} onChange={(event) => setRole(event.target.value as Role)}>
-              <option value="member">{roleLabel('member')}</option>
-              <option value="manager">{roleLabel('manager')}</option>
-              <option value="admin">{roleLabel('admin')}</option>
+              {roleOptions.map((item) => (
+                <option key={item.code} value={item.code}>
+                  {roleLabel(item.code, item.name)}
+                </option>
+              ))}
             </select>
           )}
         </div>

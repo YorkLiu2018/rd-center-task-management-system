@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { LoaderCircle } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
+import { resolveRoleLevel } from '../lib/taskFlow';
 import { useI18n } from '../preferences/PreferencesContext';
 
 export function FullPageLoading({ label }: { label?: string }) {
@@ -22,6 +23,6 @@ export function ProtectedRoute({ children, adminOnly = false }: { children: Reac
 
   if (loading) return <FullPageLoading />;
   if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
-  if (adminOnly && user.role !== 'admin') return <Navigate to="/board" replace />;
+  if (adminOnly && resolveRoleLevel(user) !== 'admin') return <Navigate to="/board" replace />;
   return <>{children}</>;
 }

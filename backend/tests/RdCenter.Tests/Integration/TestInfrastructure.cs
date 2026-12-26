@@ -171,10 +171,10 @@ public sealed class IntegrationTestFixture : IAsyncLifetime
             await db.Database.ExecuteSqlRawAsync("SET FOREIGN_KEY_CHECKS = 0");
             foreach (var table in new[]
                      {
-                         "attachments", "meeting_todo_logs", "meeting_todos", "meeting_minutes", "meeting_types",
+                         "feedbacks", "attachments", "meeting_todo_logs", "meeting_todos", "meeting_minutes", "meeting_types",
                          "task_status_history", "work_logs", "board_snapshots", "tasks",
                          "load_group_members", "load_groups", "projects", "users",
-                         "sections", "departments", "system_settings",
+                         "sections", "departments", "system_settings", "roles",
                      })
             {
                 await db.Database.ExecuteSqlRawAsync("TRUNCATE TABLE `" + table + "`");
@@ -189,6 +189,10 @@ public sealed class IntegrationTestFixture : IAsyncLifetime
         Factory.Cache.Clear();
 
         var now = DateTime.UtcNow;
+        db.RoleConfigs.AddRange(
+            new RoleConfig { Code = Roles.Admin, Name = "管理员", Level = Roles.Admin, Active = true, SortOrder = 10, IsSystem = true, CreatedAt = now, UpdatedAt = now },
+            new RoleConfig { Code = Roles.Manager, Name = "部门经理", Level = Roles.Manager, Active = true, SortOrder = 20, IsSystem = true, CreatedAt = now, UpdatedAt = now },
+            new RoleConfig { Code = Roles.Member, Name = "成员", Level = Roles.Member, Active = true, SortOrder = 30, IsSystem = true, CreatedAt = now, UpdatedAt = now });
         var dev = new Department { Name = "软件开发部", Active = true, SortOrder = 10, CreatedAt = now };
         var qa = new Department { Name = "测试验证部", Active = true, SortOrder = 20, CreatedAt = now };
         db.Departments.AddRange(dev, qa);

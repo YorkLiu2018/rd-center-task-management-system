@@ -23,7 +23,8 @@ import { WorkloadLedger } from '../components/WorkloadLedger';
 import { applyOptimisticTransition } from '../lib/boardOptimistic';
 import { formatTime } from '../lib/date';
 import { invalidateBoard, invalidateTaskData } from '../lib/invalidation';
-import { canTransition, invalidTransitionMessage, roleLabel, STATUS_ORDER, statusLabel } from '../lib/taskFlow';
+import { roleNameOf, useRoles } from '../lib/roles';
+import { canTransition, invalidTransitionMessage, STATUS_ORDER, statusLabel } from '../lib/taskFlow';
 import { useI18n } from '../preferences/PreferencesContext';
 
 interface TransitionVars {
@@ -63,6 +64,8 @@ export function BoardPage() {
   const { user } = useAuth();
   const { t } = useI18n();
   const toast = useToast();
+  const rolesQuery = useRoles();
+  const roleOptions = rolesQuery.data ?? [];
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -280,7 +283,7 @@ export function BoardPage() {
                   <div>
                     <p className="board-person-kicker">
                       {board.user.departmentName}
-                      {board.user.sectionName ? ` · ${board.user.sectionName}` : ''} · {roleLabel(board.user.role)}
+                      {board.user.sectionName ? ` · ${board.user.sectionName}` : ''} · {roleNameOf(roleOptions, board.user.role)}
                     </p>
                     <h2 className="board-person-name">{board.user.name}</h2>
                     <div className="person-chips">

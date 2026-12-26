@@ -13,6 +13,10 @@ import type {
   CurrentUser,
   Department,
   DepartmentAdmin,
+  FeedbackAnalyticsResponse,
+  FeedbackCategory,
+  FeedbackItem,
+  FeedbackStatus,
   Granularity,
   InitialAdminHint,
   LoadGranularity,
@@ -43,6 +47,9 @@ import type {
   ReportGranularity,
   ResetPasswordPayload,
   ResetPasswordResult,
+  RoleAdmin,
+  RoleOption,
+  SaveRolePayload,
   Section,
   SectionAdmin,
   TaskAnalyticsResponse,
@@ -178,6 +185,12 @@ export const configApi = {
   deleteMeetingType: (id: number) => api<void>(`/config/meeting-types/${id}`, { method: 'DELETE' }),
   batchMeetingTypes: (ids: number[], changes: BatchConfigChanges) =>
     api<BatchUpdateResponse>('/config/meeting-types/batch-update', { method: 'POST', body: { ids, changes } }),
+  roles: () => api<RoleAdmin[]>('/config/roles'),
+  createRole: (payload: SaveRolePayload) => api<RoleAdmin>('/config/roles', { method: 'POST', body: payload }),
+  updateRole: (id: number, payload: SaveRolePayload) => api<RoleAdmin>(`/config/roles/${id}`, { method: 'PUT', body: payload }),
+  deleteRole: (id: number) => api<void>(`/config/roles/${id}`, { method: 'DELETE' }),
+  batchRoles: (ids: number[], changes: BatchConfigChanges) =>
+    api<BatchUpdateResponse>('/config/roles/batch-update', { method: 'POST', body: { ids, changes } }),
   settings: () => api<ContactInfo>('/config/settings'),
   updateSettings: (payload: { developerName: string; email: string }) =>
     api<ContactInfo>('/config/settings', { method: 'PUT', body: payload }),
@@ -185,6 +198,10 @@ export const configApi = {
 
 export const meetingTypesApi = {
   list: () => api<MeetingTypeOption[]>('/meeting-types'),
+};
+
+export const rolesApi = {
+  list: () => api<RoleOption[]>('/roles'),
 };
 
 export const systemApi = {
@@ -470,4 +487,58 @@ export const meetingsApi = {
     ),
   exportPath: (params: MeetingQuery, format: 'xlsx' | 'docx', lang: 'zh' | 'en') =>
     `/meetings/export${qs({ ...meetingQueryParams(params), page: undefined, pageSize: undefined, format, lang })}`,
+};
+
+export interface FeedbackQuery {
+  keyword?: string;
+  category?: FeedbackCategory | '';
+  status?: FeedbackStatus | '';
+  submitterId?: number | '';
+  departmentId?: number | '';
+  sectionId?: number | '';
+  submitterKeyword?: string;
+  departmentKeyword?: string;
+  from?: string;
+  to?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+function feedbackQueryParams(params: FeedbackQuery): Record<string, QueryValue> {
+  return {
+    keyword: params.keyword,
+    category: params.category,
+    status: params.status,
+    submitterId: params.submitterId,
+    departmentId: params.departmentId,
+    sectionId: params.sectionId,
+    submitterKeyword: params.submitterKeyword,
+    departmentKeyword: params.departmentKeyword,
+    from: params.from,
+    to: params.to,
+  };
+}
+
+export const feedbackApi = {
+  list: (params: FeedbackQuery = {}) =>
+    api<PagedResult<FeedbackItem>>(
+      `/feedback${qs({ ...feedbackQueryParams(params), page: params.page, pageSize: params.pageSize })}`,
+    ),
+  analytics: (params: FeedbackQuery = {}) =>
+    api<FeedbackAnalyticsResponse>(`/feedback/analytics${qs(feedbackQueryParams(params))}`),
+  ids: (params: FeedbackQuery = {}) => api<number[]>(`/feedback/ids${qs(feedbackQueryParams(params))}`),
+  get: (id: number) => api<FeedbackItem>(`/feedback/${id}`),
+  create: (payload: { title: string; content: string; category: FeedbackCategory }) =>
+    api<FeedbackItem>('/feedback', { method: 'POST', body: payload }),
+  update: (id: number, payload: { title: string; content: string; category: FeedbackCategory }) =>
+    api<FeedbackItem>(`/feedback/${id}`, { method: 'PUT', body: payload }),
+  updateStatus: (id: number, payload: { status: FeedbackStatus; handlerNote?: string | null }) =>
+    api<FeedbackItem>(`/feedback/${id}/status`, { method: 'PATCH', body: payload }),
+  remove: (id: number) => api<void>(`/feedback/${id}`, { method: 'DELETE' }),
+  batchStatus: (ids: number[], payload: { status: FeedbackStatus; handlerNote?: string | null }) =>
+    api<BatchUpdateResponse>('/feedback/batch-status', { method: 'POST', body: { ids, ...payload } }),
+  batchDelete: (ids: number[]) =>
+    api<BatchUpdateResponse>('/feedback/batch-delete', { method: 'POST', body: { ids } }),
+  exportPath: (params: FeedbackQuery, format: 'xlsx' | 'pdf', lang: 'zh' | 'en') =>
+    `/feedback/export${qs({ ...feedbackQueryParams(params), format, lang })}`,
 };

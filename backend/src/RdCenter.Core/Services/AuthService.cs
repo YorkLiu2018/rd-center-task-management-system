@@ -16,8 +16,8 @@ public sealed class AuthService
         _hasher = hasher;
     }
 
-    /// <summary>校验用户名/密码与账号状态；成功后返回用户与部门/科室信息，由 API 层签发 JWT。</summary>
-    public async Task<(User User, string DepartmentName, string? SectionName)> AuthenticateAsync(string? username, string? password, CancellationToken ct)
+    /// <summary>校验用户名/密码与账号状态；成功后返回用户、角色名称/权限级别与部门/科室信息，由 API 层签发 JWT。</summary>
+    public async Task<(User User, string DepartmentName, string? SectionName, string RoleName, string RoleLevel)> AuthenticateAsync(string? username, string? password, CancellationToken ct)
     {
         var name = username?.Trim();
         if (string.IsNullOrEmpty(name) || string.IsNullOrEmpty(password))
@@ -35,7 +35,8 @@ public sealed class AuthService
             throw AppException.Unauthorized("INVALID_CREDENTIALS", "用户名或密码错误，或账号已停用。");
         }
 
-        return (user, user.Department?.Name ?? string.Empty, user.Section?.Name);
+        var (roleName, roleLevel) = await _db.ResolveRoleAsync(user.Role, ct);
+        return (user, user.Department?.Name ?? string.Empty, user.Section?.Name, roleName, roleLevel);
     }
 
     public async Task<CurrentUserDto> GetCurrentUserAsync(Actor actor, CancellationToken ct)
@@ -49,8 +50,9 @@ public sealed class AuthService
             throw AppException.Unauthorized("ACCOUNT_DISABLED", "账号不存在或已停用，请重新登录。");
         }
 
+        var (roleName, roleLevel) = await _db.ResolveRoleAsync(user.Role, ct);
         return new CurrentUserDto(
             user.Id, user.Username, user.Name, user.Role, user.DepartmentId,
-            user.Department?.Name ?? string.Empty, user.SectionId, user.Section?.Name);
+            user.Department?.Name ?? string.Empty, user.SectionId, user.Section?.Name, roleName, roleLevel);
     }
 }

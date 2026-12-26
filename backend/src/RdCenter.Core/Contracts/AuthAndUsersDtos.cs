@@ -12,7 +12,9 @@ public sealed record CurrentUserDto(
     long DepartmentId,
     string DepartmentName,
     long? SectionId,
-    string? SectionName);
+    string? SectionName,
+    string? RoleName = null,
+    string? RoleLevel = null);
 
 /// <summary>从 JWT 解析出的操作者身份；服务层仍会回查数据库确认账号有效、令牌版本与最新部门/科室/角色。</summary>
 public sealed record Actor(long UserId);

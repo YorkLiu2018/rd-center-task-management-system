@@ -47,7 +47,7 @@ public class User
     public long? DirectLeaderId { get; set; }
     /// <summary>N+2 间接领导（必须是现有成员，不能是自己）。</summary>
     public long? IndirectLeaderId { get; set; }
-    /// <summary>admin | manager | member</summary>
+    /// <summary>角色编码：内置 admin / manager / member，或系统配置中自定义的角色编码（对应 roles.code）。</summary>
     public string Role { get; set; } = Roles.Member;
     public bool Active { get; set; } = true;
     public string PasswordHash { get; set; } = string.Empty;
@@ -286,4 +286,48 @@ public class MeetingTodoLog
 
     public MeetingTodo? Todo { get; set; }
     public User? CreatedBy { get; set; }
+}
+
+/// <summary>可配置的系统角色（系统配置 → 角色管理 维护；level 决定权限模板：admin / manager / member）。</summary>
+public class RoleConfig
+{
+    public long Id { get; set; }
+    /// <summary>稳定编码：内置 admin / manager / member，自定义角色为随机 role_ 前缀编码。</summary>
+    public string Code { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    /// <summary>权限级别模板：admin（管理员）/ manager（部门经理）/ member（成员）。</summary>
+    public string Level { get; set; } = Roles.Member;
+    public bool Active { get; set; } = true;
+    public int SortOrder { get; set; }
+    /// <summary>内置角色不可删除、权限级别不可修改（可改名 / 停用 / 调整排序）。</summary>
+    public bool IsSystem { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public DateTime UpdatedAt { get; set; }
+}
+
+/// <summary>意见反馈：登录用户提交的问题与改进建议，由系统管理员（开发者）处理与标记已解决。</summary>
+public class Feedback
+{
+    public long Id { get; set; }
+    public string Title { get; set; } = string.Empty;
+    /// <summary>反馈详细内容（富文本，服务端白名单净化）。</summary>
+    public string Content { get; set; } = string.Empty;
+    /// <summary>issue（问题反馈）| suggestion（改进建议）| other（其他）</summary>
+    public string Category { get; set; } = FeedbackCategories.Other;
+    /// <summary>pending（待处理）| in_progress（处理中）| resolved（已解决）</summary>
+    public string Status { get; set; } = FeedbackStatuses.Pending;
+    public long SubmitterId { get; set; }
+    public long DepartmentId { get; set; }
+    public long? SectionId { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public DateTime UpdatedAt { get; set; }
+    public DateTime? ResolvedAt { get; set; }
+    public long? ResolvedById { get; set; }
+    /// <summary>处理说明（可选，由管理员在状态处理时填写）。</summary>
+    public string? HandlerNote { get; set; }
+
+    public User? Submitter { get; set; }
+    public Department? Department { get; set; }
+    public Section? Section { get; set; }
+    public User? ResolvedBy { get; set; }
 }

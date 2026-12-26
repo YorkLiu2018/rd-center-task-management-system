@@ -33,7 +33,7 @@ public sealed class UserService
         if (!activeOnly)
         {
             var actorUser = await _db.RequireActiveUserAsync(actor, ct);
-            if (actorUser.Role != Roles.Admin) throw AppException.Forbidden("仅管理员可查看已停用账号。");
+            if (!await IsAdminAsync(actorUser, ct)) throw AppException.Forbidden("仅管理员可查看已停用账号。");
         }
 
         var query = _db.Users.AsNoTracking()
@@ -55,11 +55,11 @@ public sealed class UserService
     {
         var actorUser = await _db.RequireActiveUserAsync(actor, ct);
         var normalizedStatus = NormalizeStatus(status);
-        if (normalizedStatus != "active" && actorUser.Role != Roles.Admin)
+        if (normalizedStatus != "active" && !await IsAdminAsync(actorUser, ct))
         {
             throw AppException.Forbidden("仅管理员可查询已停用成员。");
         }
-        var normalizedRole = NormalizeRole(role);
+        var normalizedRole = await _db.ValidateRoleFilterAsync(role, ct);
 
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, 100);
@@ -86,7 +86,7 @@ public sealed class UserService
     {
         await RequireAdminAsync(actor, ct);
         var normalizedStatus = NormalizeStatus(status);
-        var normalizedRole = NormalizeRole(role);
+        var normalizedRole = await _db.ValidateRoleFilterAsync(role, ct);
         var query = BuildSearchQuery(keyword, departmentId, sectionId, normalizedRole, normalizedStatus, projectId,
             directLeaderId, indirectLeaderId);
         return await query.OrderBy(u => u.Id).Select(u => u.Id).ToListAsync(ct);
@@ -102,8 +102,7 @@ public sealed class UserService
             throw AppException.BadRequest("VALIDATION_ERROR", "用户名需为 3-32 位字母、数字、下划线、点或短横线。");
         }
         var name = ServiceSupport.RequireText(req.Name, "姓名", 64);
-        var role = req.Role?.Trim();
-        if (!Roles.IsValid(role)) throw AppException.BadRequest("VALIDATION_ERROR", "角色不合法。");
+        var role = await _db.RequireAssignableRoleAsync(req.Role, null, ct);
         var password = ValidatePassword(req.Password);
         var department = await _db.Departments.AsNoTracking().FirstOrDefaultAsync(d => d.Id == req.DepartmentId, ct)
             ?? throw AppException.BadRequest("DEPARTMENT_NOT_FOUND", "所选部门不存在。");
@@ -125,7 +124,7 @@ public sealed class UserService
             SectionId = section.Id,
             DirectLeaderId = directLeader?.Id,
             IndirectLeaderId = indirectLeader?.Id,
-            Role = role!,
+            Role = role,
             Active = req.Active,
             PasswordHash = _hasher.Hash(password),
             TokenVersion = 0,
@@ -153,8 +152,7 @@ public sealed class UserService
             ?? throw AppException.NotFound("USER_NOT_FOUND", "成员不存在。");
 
         var name = ServiceSupport.RequireText(req.Name, "姓名", 64);
-        var role = req.Role?.Trim();
-        if (!Roles.IsValid(role)) throw AppException.BadRequest("VALIDATION_ERROR", "角色不合法。");
+        var role = await _db.RequireAssignableRoleAsync(req.Role, user.Role, ct);
         var department = await _db.Departments.AsNoTracking().FirstOrDefaultAsync(d => d.Id == req.DepartmentId, ct)
             ?? throw AppException.BadRequest("DEPARTMENT_NOT_FOUND", "所选部门不存在。");
         if (id == admin.Id && !req.Active)
@@ -162,15 +160,18 @@ public sealed class UserService
             throw AppException.BadRequest("CANNOT_DEACTIVATE_SELF", "不能停用当前登录的管理员账号。");
         }
 
-        var losesActiveAdmin = user.Role == Roles.Admin && user.Active && (role != Roles.Admin || !req.Active);
+        var adminCodes = await _db.GetRoleCodesForLevelAsync(Roles.Admin, ct);
+        var losesActiveAdmin = adminCodes.Contains(user.Role) && user.Active && (!adminCodes.Contains(role) || !req.Active);
         if (losesActiveAdmin)
         {
-            var otherActiveAdmins = await _db.Users.CountAsync(u => u.Id != id && u.Role == Roles.Admin && u.Active, ct);
+            var otherActiveAdmins = await _db.Users.CountAsync(u => u.Id != id && adminCodes.Contains(u.Role) && u.Active, ct);
             if (otherActiveAdmins == 0)
             {
                 throw AppException.Conflict("LAST_ADMIN", "系统至少需要保留一名启用中的管理员。");
             }
         }
+        var oldLevel = await _db.GetRoleLevelAsync(user.Role, ct);
+        var newLevel = await _db.GetRoleLevelAsync(role, ct);
 
         var departmentChanged = user.DepartmentId != department.Id;
         if (departmentChanged && !department.Active)
@@ -197,11 +198,14 @@ public sealed class UserService
             user.SectionId = section.Id;
             user.DirectLeaderId = directLeader?.Id;
             user.IndirectLeaderId = indirectLeader?.Id;
-            user.Role = role!;
+            user.Role = role;
             user.Active = req.Active;
             if (newHash is not null)
             {
                 user.PasswordHash = newHash;
+            }
+            if (newHash is not null || !string.Equals(oldLevel, newLevel, StringComparison.Ordinal) || !req.Active)
+            {
                 user.TokenVersion += 1;
             }
 
@@ -246,7 +250,7 @@ public sealed class UserService
         if (req.SelectAll)
         {
             var normalizedStatus = NormalizeStatus(string.IsNullOrWhiteSpace(req.Status) ? "all" : req.Status);
-            var normalizedRole = NormalizeRole(req.Role);
+            var normalizedRole = await _db.ValidateRoleFilterAsync(req.Role, ct);
             targetsQuery = BuildSearchQuery(req.Keyword, req.DepartmentId, req.SectionId, normalizedRole,
                 normalizedStatus, req.ProjectId, req.DirectLeaderId, req.IndirectLeaderId, asNoTracking: false);
         }
@@ -274,8 +278,7 @@ public sealed class UserService
         string? role = null;
         if (changes.SetRole)
         {
-            role = changes.Role?.Trim();
-            if (!Roles.IsValid(role)) throw AppException.BadRequest("VALIDATION_ERROR", "角色不合法。");
+            role = await _db.RequireAssignableRoleAsync(changes.Role, null, ct);
         }
 
         bool? active = null;
@@ -312,18 +315,22 @@ public sealed class UserService
         {
             throw AppException.BadRequest("CANNOT_DEACTIVATE_SELF", "不能停用当前登录的管理员账号。");
         }
-        var losesActiveAdmin = targets.Any(t => t.Role == Roles.Admin && t.Active
-            && ((active == false) || (role is not null && role != Roles.Admin)));
+        var adminCodes = await _db.GetRoleCodesForLevelAsync(Roles.Admin, ct);
+        bool LosesAdmin(User t) => adminCodes.Contains(t.Role) && t.Active
+            && ((active == false) || (role is not null && !adminCodes.Contains(role)));
+        var losesActiveAdmin = targets.Any(LosesAdmin);
         if (losesActiveAdmin)
         {
-            var activeAdmins = await _db.Users.CountAsync(u => u.Role == Roles.Admin && u.Active, ct);
-            var losing = targets.Count(t => t.Role == Roles.Admin && t.Active
-                && ((active == false) || (role is not null && role != Roles.Admin)));
+            var activeAdmins = await _db.Users.CountAsync(u => adminCodes.Contains(u.Role) && u.Active, ct);
+            var losing = targets.Count(LosesAdmin);
             if (activeAdmins - losing < 1)
             {
                 throw AppException.Conflict("LAST_ADMIN", "系统至少需要保留一名启用中的管理员。");
             }
         }
+        var levelByRole = await _db.RoleConfigs.AsNoTracking()
+            .Select(r => new { r.Code, r.Level })
+            .ToDictionaryAsync(x => x.Code, x => x.Level, ct);
 
         var orgChanged = new List<(long UserId, long DepartmentId, long SectionId, bool Active)>();
         var now = _clock.UtcNow;
@@ -334,7 +341,13 @@ public sealed class UserService
                 if (active == false && user.Active) user.TokenVersion += 1;
                 user.Active = active!.Value;
             }
-            if (changes.SetRole) user.Role = role!;
+            if (changes.SetRole)
+            {
+                var beforeLevel = RoleSupport.NormalizeLevel(levelByRole.GetValueOrDefault(user.Role, user.Role));
+                var afterLevel = RoleSupport.NormalizeLevel(levelByRole.GetValueOrDefault(role!, role!));
+                if (!string.Equals(beforeLevel, afterLevel, StringComparison.Ordinal)) user.TokenVersion += 1;
+                user.Role = role!;
+            }
             if (changes.SetDepartment)
             {
                 if (user.DepartmentId != department!.Id || user.SectionId != section!.Id)
@@ -456,14 +469,6 @@ public sealed class UserService
         return normalizedStatus;
     }
 
-    private static string? NormalizeRole(string? role)
-    {
-        if (string.IsNullOrWhiteSpace(role)) return null;
-        var normalizedRole = role.Trim();
-        if (!Roles.IsValid(normalizedRole)) throw AppException.BadRequest("VALIDATION_ERROR", "角色筛选不合法。");
-        return normalizedRole;
-    }
-
     private async Task SyncOrgChangeAsync(long userId, long departmentId, long sectionId, CancellationToken ct)
     {
         // 人员调部门/科室后，同步其任务、任务历史、工时与看板快照的归属，保持组织维度口径一致。
@@ -518,9 +523,12 @@ public sealed class UserService
     private async Task<User> RequireAdminAsync(Actor actor, CancellationToken ct)
     {
         var user = await _db.RequireActiveUserAsync(actor, ct);
-        if (user.Role != Roles.Admin) throw AppException.Forbidden("仅管理员可以管理成员账号。");
+        if (!await IsAdminAsync(user, ct)) throw AppException.Forbidden("仅管理员可以管理成员账号。");
         return user;
     }
+
+    private async Task<bool> IsAdminAsync(User user, CancellationToken ct) =>
+        await _db.GetRoleLevelAsync(user.Role, ct) == Roles.Admin;
 
     private static string ValidatePassword(string? password)
     {

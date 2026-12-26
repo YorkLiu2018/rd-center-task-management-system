@@ -38,10 +38,11 @@ public sealed class LoadService
             .GroupBy(m => m.LoadGroupId)
             .Select(g => new { g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.Key, x => x.Count, ct);
+        var isAdmin = await _db.GetRoleLevelAsync(user.Role, ct) == Roles.Admin;
         return groups.Select(g => new LoadGroupDto(
             g.Id, g.Name, g.Description, g.CreatedById, g.CreatedBy?.Name ?? "未知用户",
             g.CreatedAt.AsUtc(), g.UpdatedAt.AsUtc(), counts.GetValueOrDefault(g.Id),
-            user.Role == Roles.Admin || g.CreatedById == user.Id)).ToList();
+            isAdmin || g.CreatedById == user.Id)).ToList();
     }
 
     public async Task<LoadGroupDetailDto> GetGroupAsync(long id, Actor actor, CancellationToken ct)
@@ -88,7 +89,7 @@ public sealed class LoadService
         var user = await _db.RequireActiveUserAsync(actor, ct);
         var group = await _db.LoadGroups.Include(g => g.CreatedBy).FirstOrDefaultAsync(g => g.Id == id, ct)
             ?? throw AppException.NotFound("LOAD_GROUP_NOT_FOUND", "分组不存在。");
-        EnsureCanEdit(group, user);
+        await EnsureCanEditAsync(group, user, ct);
         var name = ServiceSupport.RequireText(req.Name, "分组名称", 64);
         var description = ServiceSupport.OptionalText(req.Description, "分组说明", 255);
         if (await _db.LoadGroups.AnyAsync(g => g.Id != id && g.Name == name, ct))
@@ -114,7 +115,7 @@ public sealed class LoadService
         var user = await _db.RequireActiveUserAsync(actor, ct);
         var group = await _db.LoadGroups.FirstOrDefaultAsync(g => g.Id == id, ct)
             ?? throw AppException.NotFound("LOAD_GROUP_NOT_FOUND", "分组不存在。");
-        EnsureCanEdit(group, user);
+        await EnsureCanEditAsync(group, user, ct);
         _db.LoadGroups.Remove(group);
         await _db.SaveChangesAsync(ct);
     }
@@ -124,7 +125,7 @@ public sealed class LoadService
         var user = await _db.RequireActiveUserAsync(actor, ct);
         var group = await _db.LoadGroups.Include(g => g.CreatedBy).FirstOrDefaultAsync(g => g.Id == id, ct)
             ?? throw AppException.NotFound("LOAD_GROUP_NOT_FOUND", "分组不存在。");
-        EnsureCanEdit(group, user);
+        await EnsureCanEditAsync(group, user, ct);
 
         var requestedIds = (req.UserIds ?? Array.Empty<long>()).Where(idValue => idValue > 0).Distinct().ToList();
         if (requestedIds.Count == 0)
@@ -165,7 +166,7 @@ public sealed class LoadService
         var user = await _db.RequireActiveUserAsync(actor, ct);
         var group = await _db.LoadGroups.Include(g => g.CreatedBy).FirstOrDefaultAsync(g => g.Id == id, ct)
             ?? throw AppException.NotFound("LOAD_GROUP_NOT_FOUND", "分组不存在。");
-        EnsureCanEdit(group, user);
+        await EnsureCanEditAsync(group, user, ct);
         var member = await _db.LoadGroupMembers.FirstOrDefaultAsync(m => m.LoadGroupId == id && m.UserId == userId, ct)
             ?? throw AppException.NotFound("LOAD_GROUP_MEMBER_NOT_FOUND", "成员不在该分组中。");
         _db.LoadGroupMembers.Remove(member);
@@ -174,9 +175,10 @@ public sealed class LoadService
         return await BuildDetailAsync(group, user, ct);
     }
 
-    private static void EnsureCanEdit(LoadGroup group, User user)
+    private async Task EnsureCanEditAsync(LoadGroup group, User user, CancellationToken ct)
     {
-        if (user.Role == Roles.Admin || group.CreatedById == user.Id) return;
+        if (group.CreatedById == user.Id) return;
+        if (await _db.GetRoleLevelAsync(user.Role, ct) == Roles.Admin) return;
         throw AppException.Forbidden("只有分组创建者或管理员可以修改该分组。");
     }
 
@@ -215,11 +217,12 @@ public sealed class LoadService
                 r.UserId, r.Username, r.Name, r.DepartmentId, r.DepartmentName,
                 r.SectionId, r.SectionName, r.Role, r.Active))
             .ToList();
+        var isAdmin = await _db.GetRoleLevelAsync(actor.Role, ct) == Roles.Admin;
         return new LoadGroupDetailDto(
             group.Id, group.Name, group.Description, group.CreatedById,
             group.CreatedBy?.Name ?? group.CreatedBy?.Username ?? "未知用户",
             group.CreatedAt.AsUtc(), group.UpdatedAt.AsUtc(),
-            actor.Role == Roles.Admin || group.CreatedById == actor.Id,
+            isAdmin || group.CreatedById == actor.Id,
             members);
     }
 

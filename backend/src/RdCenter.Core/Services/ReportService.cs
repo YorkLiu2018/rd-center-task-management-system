@@ -40,7 +40,8 @@ public sealed record ReportExportData(
     string? FilterUserName,
     string? FilterRole,
     IReadOnlyList<ReportTaskDetail> Tasks,
-    IReadOnlyList<ReportLogDetail> Logs);
+    IReadOnlyList<ReportLogDetail> Logs,
+    IReadOnlyDictionary<string, string>? RoleNames = null);
 
 /// <summary>
 /// 系统报表：按部门 / 科室 / 人员 / 角色 / 项目 + 时间范围（日 / 月 / 年 / 自定义日期按日）汇总任务与工时。
@@ -103,8 +104,7 @@ public sealed class ReportService
         string? role = null;
         if (!string.IsNullOrWhiteSpace(query.Role) && !query.Role.Trim().Equals("all", StringComparison.OrdinalIgnoreCase))
         {
-            role = query.Role.Trim();
-            if (!Roles.IsValid(role)) throw AppException.BadRequest("INVALID_ROLE", "角色筛选不合法。");
+            role = await _db.ValidateRoleFilterAsync(query.Role, ct);
         }
 
         if (query.DepartmentId.HasValue && !await _db.Departments.AnyAsync(d => d.Id == query.DepartmentId.Value, ct))
@@ -426,8 +426,9 @@ public sealed class ReportService
                 w.Task?.Title ?? string.Empty, w.Hours, w.Note)).ToList();
         }
 
+        var roleNames = (await _db.GetRoleInfoMapAsync(ct)).ToDictionary(kv => kv.Key, kv => kv.Value.Name);
         return new ReportComputation(response,
-            new ReportExportData(response, deptName, sectionName, projectName, userName, spec.Role, tasksDetail, logsDetail));
+            new ReportExportData(response, deptName, sectionName, projectName, userName, spec.Role, tasksDetail, logsDetail, roleNames));
     }
 
     private static string FormatProject(Project? project) =>
