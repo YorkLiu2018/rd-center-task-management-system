@@ -8,6 +8,7 @@ import {
   Edit3,
   Info,
   Layers,
+  Lightbulb,
   Mail,
   MessageSquare,
   Plus,
@@ -32,6 +33,7 @@ import type {
   SectionAdmin,
 } from '../api/types';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { LessonsConfigPanel } from '../components/LessonsConfigPanel';
 import { Modal } from '../components/Modal';
 import { useToast } from '../components/Toast';
 import { Button, EmptyState, ErrorPane, Field, LoadingPane, PageHeader } from '../components/ui';
@@ -39,7 +41,7 @@ import { ROLE_LEVEL_OPTIONS, roleLevelLabel, rolePillClass } from '../lib/roles'
 import { roleLabel } from '../lib/taskFlow';
 import { useI18n } from '../preferences/PreferencesContext';
 
-type ConfigTab = 'departments' | 'sections' | 'projects' | 'meetingTypes' | 'roleConfigs' | 'contact' | 'roles';
+type ConfigTab = 'departments' | 'sections' | 'projects' | 'meetingTypes' | 'lessons' | 'roleConfigs' | 'contact' | 'roles';
 
 interface DepartmentFormState {
   open: boolean;
@@ -282,6 +284,7 @@ export function SystemConfigPage() {
     { id: 'sections', label: t('科室管理'), icon: <Layers size={15} aria-hidden="true" /> },
     { id: 'projects', label: t('项目管理'), icon: <Briefcase size={15} aria-hidden="true" /> },
     { id: 'meetingTypes', label: t('会议类型'), icon: <MessageSquare size={15} aria-hidden="true" /> },
+    { id: 'lessons', label: t('经验教训配置'), icon: <Lightbulb size={15} aria-hidden="true" /> },
     { id: 'roleConfigs', label: t('角色管理'), icon: <UserCog size={15} aria-hidden="true" /> },
     { id: 'contact', label: t('联系信息'), icon: <Mail size={15} aria-hidden="true" /> },
     { id: 'roles', label: t('角色与口径说明'), icon: <ShieldCheck size={15} aria-hidden="true" /> },
@@ -291,7 +294,7 @@ export function SystemConfigPage() {
     <div className="page config-page">
       <PageHeader
         title={t('系统配置')}
-        description={t('统一维护部门、科室、项目、会议类型、角色与「联系我们」展示信息；「角色管理」中配置并启用的角色会出现在成员管理的角色下拉选项中。')}
+        description={t('统一维护部门、科室、项目、会议类型、经验教训分类与标签、角色与「联系我们」展示信息；「角色管理」中配置并启用的角色会出现在成员管理的角色下拉选项中，经验教训配置会同步到经验教训板块的下拉选项。')}
       />
 
       <div className="config-tabs" role="tablist" aria-label={t('系统配置分区')}>
@@ -770,6 +773,8 @@ export function SystemConfigPage() {
           )}
         </section>
       )}
+
+      {tab === 'lessons' && <LessonsConfigPanel />}
 
       {tab === 'contact' && (
         <ContactSettingsPanel

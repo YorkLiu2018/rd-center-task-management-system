@@ -331,3 +331,107 @@ public class Feedback
     public Section? Section { get; set; }
     public User? ResolvedBy { get; set; }
 }
+
+/// <summary>经验教训内容分类配置（系统配置 → 经验教训配置；内置 knowledge / experience）。</summary>
+public class LessonTypeConfig
+{
+    public long Id { get; set; }
+    /// <summary>稳定编码：内置 knowledge（知识分享）/ experience（经验教训），自定义为 lt_ 前缀随机编码。</summary>
+    public string Code { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public bool Active { get; set; } = true;
+    public int SortOrder { get; set; }
+    public bool IsSystem { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public DateTime UpdatedAt { get; set; }
+}
+
+/// <summary>经验教训一级模块领域（如 MCU复杂驱动、AUTOSAR开发、项目管理、质量管理）。</summary>
+public class LessonDomain
+{
+    public long Id { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public bool Active { get; set; } = true;
+    public int SortOrder { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public DateTime UpdatedAt { get; set; }
+    public ICollection<LessonSubcategory> Subcategories { get; set; } = new List<LessonSubcategory>();
+}
+
+/// <summary>经验教训二级分类（隶属某个一级模块领域，如传感器、执行器、电源、Bootloader）。</summary>
+public class LessonSubcategory
+{
+    public long Id { get; set; }
+    public long DomainId { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public bool Active { get; set; } = true;
+    public int SortOrder { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public DateTime UpdatedAt { get; set; }
+    public LessonDomain? Domain { get; set; }
+}
+
+/// <summary>经验教训标签选项（在系统配置中维护，供上传材料时选择；用户也可另外输入个性标签）。</summary>
+public class LessonTagOption
+{
+    public long Id { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public bool Active { get; set; } = true;
+    public int SortOrder { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public DateTime UpdatedAt { get; set; }
+}
+
+/// <summary>经验教训 / 知识分享材料：全员可上传与下载查阅，包含富文本说明、附件、标签与评论。</summary>
+public class LessonMaterial
+{
+    public long Id { get; set; }
+    public string Title { get; set; } = string.Empty;
+    public string TypeCode { get; set; } = LessonTypeCodes.Experience;
+    public long DomainId { get; set; }
+    public long SubcategoryId { get; set; }
+    /// <summary>材料具体描述（富文本，服务端白名单净化）。</summary>
+    public string Description { get; set; } = string.Empty;
+    public long UploaderId { get; set; }
+    public long ReviewerId { get; set; }
+    /// <summary>实际创建 / 提交该材料的账号。</summary>
+    public long CreatedById { get; set; }
+    public long DepartmentId { get; set; }
+    public long? SectionId { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public DateTime UpdatedAt { get; set; }
+
+    public LessonDomain? Domain { get; set; }
+    public LessonSubcategory? Subcategory { get; set; }
+    public User? Uploader { get; set; }
+    public User? Reviewer { get; set; }
+    public User? CreatedBy { get; set; }
+    public Department? Department { get; set; }
+    public Section? Section { get; set; }
+    public ICollection<LessonMaterialTag> TagLinks { get; set; } = new List<LessonMaterialTag>();
+    public ICollection<LessonComment> Comments { get; set; } = new List<LessonComment>();
+}
+
+/// <summary>材料标签关联（标签以文本保存，既支持配置标签也支持用户个性标签）。</summary>
+public class LessonMaterialTag
+{
+    public long Id { get; set; }
+    public long LessonId { get; set; }
+    public string Tag { get; set; } = string.Empty;
+    public LessonMaterial? Lesson { get; set; }
+}
+
+/// <summary>经验教训材料评论（富文本，全部登录成员可查看，评论人或管理员可维护）。</summary>
+public class LessonComment
+{
+    public long Id { get; set; }
+    public long LessonId { get; set; }
+    public long UserId { get; set; }
+    public long DepartmentId { get; set; }
+    public string Content { get; set; } = string.Empty;
+    public DateTime CreatedAt { get; set; }
+    public DateTime UpdatedAt { get; set; }
+    public LessonMaterial? Lesson { get; set; }
+    public User? User { get; set; }
+    public Department? Department { get; set; }
+}

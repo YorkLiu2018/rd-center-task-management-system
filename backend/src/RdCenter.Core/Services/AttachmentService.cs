@@ -94,7 +94,7 @@ public sealed class AttachmentService
         if (existingCount >= maxPerEntity)
         {
             throw AppException.BadRequest("ATTACHMENT_LIMIT_EXCEEDED",
-                $"每个任务 / 会议 / 待办最多上传 {maxPerEntity} 个附件，请先删除不再需要的附件。");
+                $"每个任务 / 会议 / 待办 / 经验教训材料最多上传 {maxPerEntity} 个附件，请先删除不再需要的附件。");
         }
 
         var root = UploadDirectory;
@@ -270,6 +270,20 @@ public sealed class AttachmentService
                     }
                 }
                 return todo.DepartmentId;
+            }
+            case AttachmentEntityTypes.Lesson:
+            {
+                var lesson = await _db.Lessons.AsNoTracking()
+                    .Where(l => l.Id == entityId)
+                    .Select(l => new { l.Id, l.DepartmentId, l.CreatedById, l.UploaderId })
+                    .FirstOrDefaultAsync(ct)
+                    ?? throw AppException.NotFound("LESSON_NOT_FOUND", "经验教训材料不存在。");
+                var allowed = level == Roles.Admin || lesson.CreatedById == user.Id || lesson.UploaderId == user.Id;
+                if (modifying && !allowed)
+                {
+                    throw AppException.Forbidden("只有材料上传人、创建者或管理员可以修改该材料的附件。");
+                }
+                return lesson.DepartmentId;
             }
             default:
                 throw AppException.BadRequest("INVALID_ENTITY_TYPE", "附件所属对象类型不合法。");

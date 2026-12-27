@@ -171,7 +171,9 @@ public sealed class IntegrationTestFixture : IAsyncLifetime
             await db.Database.ExecuteSqlRawAsync("SET FOREIGN_KEY_CHECKS = 0");
             foreach (var table in new[]
                      {
-                         "feedbacks", "attachments", "meeting_todo_logs", "meeting_todos", "meeting_minutes", "meeting_types",
+                         "feedbacks", "lesson_comments", "lesson_material_tags", "lessons",
+                         "lesson_tag_options", "lesson_subcategories", "lesson_domains", "lesson_types",
+                         "attachments", "meeting_todo_logs", "meeting_todos", "meeting_minutes", "meeting_types",
                          "task_status_history", "work_logs", "board_snapshots", "tasks",
                          "load_group_members", "load_groups", "projects", "users",
                          "sections", "departments", "system_settings", "roles",
@@ -193,6 +195,37 @@ public sealed class IntegrationTestFixture : IAsyncLifetime
             new RoleConfig { Code = Roles.Admin, Name = "管理员", Level = Roles.Admin, Active = true, SortOrder = 10, IsSystem = true, CreatedAt = now, UpdatedAt = now },
             new RoleConfig { Code = Roles.Manager, Name = "部门经理", Level = Roles.Manager, Active = true, SortOrder = 20, IsSystem = true, CreatedAt = now, UpdatedAt = now },
             new RoleConfig { Code = Roles.Member, Name = "成员", Level = Roles.Member, Active = true, SortOrder = 30, IsSystem = true, CreatedAt = now, UpdatedAt = now });
+        db.LessonTypes.AddRange(
+            new LessonTypeConfig { Code = LessonTypeCodes.Knowledge, Name = "知识分享", Active = true, SortOrder = 10, IsSystem = true, CreatedAt = now, UpdatedAt = now },
+            new LessonTypeConfig { Code = LessonTypeCodes.Experience, Name = "经验教训", Active = true, SortOrder = 20, IsSystem = true, CreatedAt = now, UpdatedAt = now });
+        var lessonDomains = new[]
+        {
+            new LessonDomain { Name = "MCU复杂驱动", Active = true, SortOrder = 10, CreatedAt = now, UpdatedAt = now },
+            new LessonDomain { Name = "AUTOSAR开发", Active = true, SortOrder = 20, CreatedAt = now, UpdatedAt = now },
+            new LessonDomain { Name = "项目管理", Active = true, SortOrder = 30, CreatedAt = now, UpdatedAt = now },
+            new LessonDomain { Name = "质量管理", Active = true, SortOrder = 40, CreatedAt = now, UpdatedAt = now },
+        };
+        db.LessonDomains.AddRange(lessonDomains);
+        await db.SaveChangesAsync();
+        var lessonDomainIds = lessonDomains.ToDictionary(d => d.Name, d => d.Id);
+        db.LessonSubcategories.AddRange(
+            new LessonSubcategory { DomainId = lessonDomainIds["MCU复杂驱动"], Name = "传感器", Active = true, SortOrder = 10, CreatedAt = now, UpdatedAt = now },
+            new LessonSubcategory { DomainId = lessonDomainIds["MCU复杂驱动"], Name = "执行器", Active = true, SortOrder = 20, CreatedAt = now, UpdatedAt = now },
+            new LessonSubcategory { DomainId = lessonDomainIds["MCU复杂驱动"], Name = "电源", Active = true, SortOrder = 30, CreatedAt = now, UpdatedAt = now },
+            new LessonSubcategory { DomainId = lessonDomainIds["MCU复杂驱动"], Name = "Bootloader", Active = true, SortOrder = 40, CreatedAt = now, UpdatedAt = now },
+            new LessonSubcategory { DomainId = lessonDomainIds["AUTOSAR开发"], Name = "BSW 配置", Active = true, SortOrder = 10, CreatedAt = now, UpdatedAt = now },
+            new LessonSubcategory { DomainId = lessonDomainIds["AUTOSAR开发"], Name = "RTE 与 OS", Active = true, SortOrder = 20, CreatedAt = now, UpdatedAt = now },
+            new LessonSubcategory { DomainId = lessonDomainIds["AUTOSAR开发"], Name = "CAN 通信", Active = true, SortOrder = 30, CreatedAt = now, UpdatedAt = now },
+            new LessonSubcategory { DomainId = lessonDomainIds["项目管理"], Name = "需求管理", Active = true, SortOrder = 10, CreatedAt = now, UpdatedAt = now },
+            new LessonSubcategory { DomainId = lessonDomainIds["项目管理"], Name = "风险管理", Active = true, SortOrder = 20, CreatedAt = now, UpdatedAt = now },
+            new LessonSubcategory { DomainId = lessonDomainIds["质量管理"], Name = "缺陷管理", Active = true, SortOrder = 10, CreatedAt = now, UpdatedAt = now },
+            new LessonSubcategory { DomainId = lessonDomainIds["质量管理"], Name = "设计评审", Active = true, SortOrder = 20, CreatedAt = now, UpdatedAt = now });
+        db.LessonTagOptions.AddRange(
+            new LessonTagOption { Name = "电机控制", Active = true, SortOrder = 10, CreatedAt = now, UpdatedAt = now },
+            new LessonTagOption { Name = "EMC", Active = true, SortOrder = 20, CreatedAt = now, UpdatedAt = now },
+            new LessonTagOption { Name = "功能安全", Active = true, SortOrder = 30, CreatedAt = now, UpdatedAt = now },
+            new LessonTagOption { Name = "Bootloader", Active = true, SortOrder = 40, CreatedAt = now, UpdatedAt = now },
+            new LessonTagOption { Name = "经验沉淀", Active = true, SortOrder = 50, CreatedAt = now, UpdatedAt = now });
         var dev = new Department { Name = "软件开发部", Active = true, SortOrder = 10, CreatedAt = now };
         var qa = new Department { Name = "测试验证部", Active = true, SortOrder = 20, CreatedAt = now };
         db.Departments.AddRange(dev, qa);

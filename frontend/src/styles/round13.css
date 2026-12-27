@@ -1,0 +1,647 @@
+/* ============================================================
+   第十三轮：经验教训（列表 / 报表 / 表单 / 评论区）与经验教训配置
+   ============================================================ */
+
+.lessons-filter-bar {
+  flex-wrap: wrap;
+}
+
+.lessons-list-panel {
+  padding: 0;
+  overflow: hidden;
+}
+
+.lessons-list-panel .table-scroll {
+  border: 0;
+  border-radius: 0;
+}
+
+.lessons-list-panel .pagination {
+  padding: 10px 14px;
+}
+
+.lessons-table {
+  min-width: 1040px;
+}
+
+.lessons-table td {
+  vertical-align: middle;
+}
+
+.lesson-title-btn {
+  display: block;
+  max-width: 330px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-900);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.lesson-title-btn:hover {
+  color: var(--accent-strong);
+  text-decoration: underline;
+}
+
+.lesson-title-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+.lesson-row-meta {
+  display: block;
+  margin-top: 2px;
+  max-width: 330px;
+  font-size: 11.5px;
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lesson-row-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 5px;
+  max-width: 330px;
+}
+
+.lesson-tag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 100%;
+  padding: 1px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.55;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lesson-tag-chip-removable {
+  padding-right: 3px;
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+  color: var(--accent-strong);
+}
+
+.lesson-tag-chip-remove {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.lesson-tag-chip-remove:hover {
+  background: rgba(0, 0, 0, 0.08);
+}
+
+.lesson-type-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.lesson-type-knowledge {
+  background: var(--done-soft);
+  color: var(--done);
+  border-color: var(--done-line);
+}
+
+.lesson-type-experience {
+  background: #fbf1df;
+  color: #8a5a10;
+  border-color: #ecd5ac;
+}
+
+.lesson-type-custom {
+  background: var(--progress-soft);
+  color: var(--progress);
+  border-color: var(--progress-line);
+}
+
+.lesson-domain-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: var(--text);
+}
+
+.lesson-domain-text small {
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+.lesson-person-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+
+.lesson-person-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.lesson-person-username {
+  font-size: 11px;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+.lesson-row-stats {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.lesson-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 12px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.lessons-mine-field {
+  justify-content: flex-end;
+}
+
+/* ---------- 材料详情 ---------- */
+.lesson-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.lesson-detail-head {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.lesson-detail-badges {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.lesson-domain-path {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.lesson-detail-id {
+  margin-left: auto;
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+.lesson-detail-title {
+  margin: 2px 0 0;
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--ink-900);
+  overflow-wrap: anywhere;
+}
+
+.lesson-detail-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.lesson-detail-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 18px;
+  margin: 4px 0 0;
+}
+
+.lesson-detail-meta-item {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.lesson-detail-meta-item dt {
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+.lesson-detail-meta-item dd {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.lesson-detail-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.lesson-detail-head + .lesson-detail-section {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.lesson-detail-section-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink-900);
+}
+
+.lesson-detail-content {
+  max-height: 340px;
+  overflow-y: auto;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.lesson-detail-attachments {
+  gap: 0;
+}
+
+/* ---------- 评论区 ---------- */
+.lesson-comments-empty {
+  margin: 0;
+  padding: 12px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text-3);
+  font-size: 12.5px;
+  text-align: center;
+}
+
+.lesson-comment-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lesson-comment {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.lesson-comment-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.lesson-comment-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 8px;
+  font-size: 12px;
+}
+
+.lesson-comment-name {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.lesson-comment-username {
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+.lesson-comment-org {
+  font-size: 11.5px;
+  color: var(--text-2);
+}
+
+.lesson-comment-time {
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+.lesson-comment-actions {
+  margin-left: auto;
+  display: inline-flex;
+  gap: 2px;
+}
+
+.lesson-comment-actions .row-action {
+  width: 26px;
+  height: 26px;
+}
+
+.lesson-comment-content {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.lesson-comment-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.lesson-comment-edit-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.lesson-comment-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
+}
+
+.lesson-comment-form-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.lesson-comment-form-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* ---------- 上传 / 编辑表单 ---------- */
+.lesson-tag-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+.lesson-tag-selected {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+}
+
+.lesson-tag-selected-empty {
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.lesson-tag-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.lesson-tag-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: 12px;
+  cursor: pointer;
+  transition:
+    background 0.12s var(--ease),
+    border-color 0.12s var(--ease),
+    color 0.12s var(--ease);
+}
+
+.lesson-tag-toggle:hover:not(:disabled) {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.lesson-tag-toggle.is-selected {
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+  color: var(--accent-strong);
+  font-weight: 600;
+}
+
+.lesson-tag-toggle:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.lesson-tag-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.lesson-tag-custom {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.lesson-tag-custom .input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 32px;
+  font-size: 12.5px;
+}
+
+.lesson-tag-custom .btn {
+  flex: 0 0 auto;
+  height: 32px;
+}
+
+.lesson-tag-error {
+  font-size: 12px;
+  color: var(--danger-strong);
+}
+
+.lesson-attachment-field {
+  padding-top: 2px;
+}
+
+/* ---------- 报表：标签分布 ---------- */
+.lesson-tag-bars {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+.lesson-tag-bar-row {
+  display: grid;
+  grid-template-columns: minmax(72px, 180px) 1fr auto;
+  align-items: center;
+  gap: 10px;
+}
+
+.lesson-tag-bar-label {
+  justify-self: start;
+  max-width: 100%;
+  font-size: 12px;
+}
+
+.lesson-tag-bar-track {
+  position: relative;
+  height: 12px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.lesson-tag-bar-fill {
+  display: block;
+  height: 100%;
+  min-width: 2px;
+  border-radius: 999px;
+  background: var(--accent);
+}
+
+.lesson-tag-bar-count {
+  min-width: 28px;
+  text-align: right;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 系统配置：经验教训配置 ---------- */
+.lessons-config-switch {
+  margin-bottom: 10px;
+}
+
+.lessons-config-hint {
+  margin: 0 0 12px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--text-2);
+}
+
+.lessons-config-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.lessons-config-search {
+  flex: 0 1 280px;
+  max-width: 320px;
+  height: 34px;
+}
+
+.lessons-config-toolbar .filter-select {
+  height: 34px;
+}
+
+.lessons-config-kind-label {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-3);
+}
+
+.lessons-config-table td {
+  vertical-align: middle;
+}
+
+@media (max-width: 720px) {
+  .lesson-detail-meta-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .lesson-title-btn,
+  .lesson-row-meta,
+  .lesson-row-tags {
+    max-width: 200px;
+  }
+
+  .lesson-tag-bar-row {
+    grid-template-columns: minmax(64px, 120px) 1fr auto;
+  }
+
+  .lesson-comment {
+    padding: 8px 9px;
+  }
+}

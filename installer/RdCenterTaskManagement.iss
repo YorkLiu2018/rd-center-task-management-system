@@ -1,5 +1,5 @@
 ﻿#define MyAppName "研发中心北辰管理系统"
-#define MyAppVersion "1.7.0"
+#define MyAppVersion "1.8.0"
 #define MyAppPublisher "研发中心"
 #define MyAppExeName "RdCenter.Api.exe"
 #define ServiceName "RdCenterTaskManagement"

@@ -617,7 +617,7 @@ try {
     $adminPassword = [string]$cfg.AdminPassword
 
     $script:LogFile = Join-Path $appDir 'install.log'
-    Write-Log "Starting environment setup for RdCenter Task Management (version 1.7.0, mode=$dbMode, listen ${listenHost}:$port)"
+    Write-Log "Starting environment setup for RdCenter Task Management (version 1.8.0, mode=$dbMode, listen ${listenHost}:$port)"
     Write-Log "Config: appDir=$appDir; port=$port; listenHost=$listenHost; dbMode=$dbMode; mysqlPort=$mysqlPort; dbName=$dbName; dbUser=$dbUser"
 
     if (-not (Test-Path -LiteralPath $appDir)) { throw "Install directory not found: $appDir" }

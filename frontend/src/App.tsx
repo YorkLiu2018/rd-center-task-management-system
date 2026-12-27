@@ -9,6 +9,7 @@ import { BoardPage } from './pages/BoardPage';
 import { ContactPage } from './pages/ContactPage';
 import { FeedbackPage } from './pages/FeedbackPage';
 import { GuidePage } from './pages/GuidePage';
+import { LessonsPage } from './pages/LessonsPage';
 import { LoadPage } from './pages/LoadPage';
 import { LoginPage } from './pages/LoginPage';
 import { MeetingsPage } from './pages/MeetingsPage';
@@ -45,6 +46,7 @@ export default function App() {
                   <Route path="/summary" element={<SummaryPage />} />
                   <Route path="/load" element={<LoadPage />} />
                   <Route path="/reports" element={<ReportsPage />} />
+                  <Route path="/lessons" element={<LessonsPage />} />
                   <Route path="/feedback" element={<FeedbackPage />} />
                   <Route path="/guide" element={<GuidePage />} />
                   <Route path="/contact" element={<ContactPage />} />

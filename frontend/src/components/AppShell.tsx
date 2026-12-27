@@ -6,6 +6,7 @@ import {
   Clock3,
   Gauge,
   LayoutGrid,
+  Lightbulb,
   ListTodo,
   LogOut,
   Mail,
@@ -36,6 +37,7 @@ const MAIN_NAV: NavItem[] = [
   { to: '/summary', label: '工时汇总', icon: BarChart3 },
   { to: '/load', label: '负荷管理', icon: Gauge },
   { to: '/reports', label: '系统报表', icon: ClipboardList },
+  { to: '/lessons', label: '经验教训', icon: Lightbulb },
 ];
 
 const ADMIN_NAV: NavItem[] = [

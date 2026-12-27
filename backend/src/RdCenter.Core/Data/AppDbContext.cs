@@ -26,6 +26,13 @@ public class AppDbContext : DbContext
     public DbSet<MeetingTypeConfig> MeetingTypeConfigs => Set<MeetingTypeConfig>();
     public DbSet<RoleConfig> RoleConfigs => Set<RoleConfig>();
     public DbSet<Feedback> Feedbacks => Set<Feedback>();
+    public DbSet<LessonTypeConfig> LessonTypes => Set<LessonTypeConfig>();
+    public DbSet<LessonDomain> LessonDomains => Set<LessonDomain>();
+    public DbSet<LessonSubcategory> LessonSubcategories => Set<LessonSubcategory>();
+    public DbSet<LessonTagOption> LessonTagOptions => Set<LessonTagOption>();
+    public DbSet<LessonMaterial> Lessons => Set<LessonMaterial>();
+    public DbSet<LessonMaterialTag> LessonMaterialTags => Set<LessonMaterialTag>();
+    public DbSet<LessonComment> LessonComments => Set<LessonComment>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -287,6 +294,141 @@ public class AppDbContext : DbContext
             e.HasOne(x => x.Department).WithMany().HasForeignKey(x => x.DepartmentId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.Section).WithMany().HasForeignKey(x => x.SectionId).OnDelete(DeleteBehavior.SetNull);
             e.HasOne(x => x.ResolvedBy).WithMany().HasForeignKey(x => x.ResolvedById).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<LessonTypeConfig>(e =>
+        {
+            e.ToTable("lesson_types");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Code).HasMaxLength(32).IsRequired();
+            e.Property(x => x.Name).HasMaxLength(64).IsRequired();
+            e.HasIndex(x => x.Code).IsUnique().HasDatabaseName("ux_lesson_types_code");
+            e.HasIndex(x => x.Name).IsUnique().HasDatabaseName("ux_lesson_types_name");
+            e.HasIndex(x => new { x.Active, x.SortOrder }).HasDatabaseName("ix_lesson_types_active_sort_order");
+            var seedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+            e.HasData(
+                new LessonTypeConfig { Id = 1, Code = LessonTypeCodes.Knowledge, Name = "知识分享", Active = true, SortOrder = 10, IsSystem = true, CreatedAt = seedAt, UpdatedAt = seedAt },
+                new LessonTypeConfig { Id = 2, Code = LessonTypeCodes.Experience, Name = "经验教训", Active = true, SortOrder = 20, IsSystem = true, CreatedAt = seedAt, UpdatedAt = seedAt });
+        });
+
+        modelBuilder.Entity<LessonDomain>(e =>
+        {
+            e.ToTable("lesson_domains");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Name).HasMaxLength(64).IsRequired();
+            e.HasIndex(x => x.Name).IsUnique().HasDatabaseName("ux_lesson_domains_name");
+            e.HasIndex(x => new { x.Active, x.SortOrder }).HasDatabaseName("ix_lesson_domains_active_sort_order");
+            var seedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+            e.HasData(
+                new LessonDomain { Id = 1, Name = "MCU复杂驱动", Active = true, SortOrder = 10, CreatedAt = seedAt, UpdatedAt = seedAt },
+                new LessonDomain { Id = 2, Name = "AUTOSAR开发", Active = true, SortOrder = 20, CreatedAt = seedAt, UpdatedAt = seedAt },
+                new LessonDomain { Id = 3, Name = "项目管理", Active = true, SortOrder = 30, CreatedAt = seedAt, UpdatedAt = seedAt },
+                new LessonDomain { Id = 4, Name = "质量管理", Active = true, SortOrder = 40, CreatedAt = seedAt, UpdatedAt = seedAt });
+        });
+
+        modelBuilder.Entity<LessonSubcategory>(e =>
+        {
+            e.ToTable("lesson_subcategories");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Name).HasMaxLength(64).IsRequired();
+            e.HasIndex(x => new { x.DomainId, x.Name }).IsUnique().HasDatabaseName("ux_lesson_subcategories_domain_id_name");
+            e.HasIndex(x => new { x.DomainId, x.Active, x.SortOrder }).HasDatabaseName("ix_lesson_subcategories_domain_id_active_sort_order");
+            e.HasOne(x => x.Domain).WithMany(d => d.Subcategories).HasForeignKey(x => x.DomainId).OnDelete(DeleteBehavior.Restrict);
+            var seedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+            e.HasData(
+                new LessonSubcategory { Id = 1, DomainId = 1, Name = "传感器", Active = true, SortOrder = 10, CreatedAt = seedAt, UpdatedAt = seedAt },
+                new LessonSubcategory { Id = 2, DomainId = 1, Name = "执行器", Active = true, SortOrder = 20, CreatedAt = seedAt, UpdatedAt = seedAt },
+                new LessonSubcategory { Id = 3, DomainId = 1, Name = "电源", Active = true, SortOrder = 30, CreatedAt = seedAt, UpdatedAt = seedAt },
+                new LessonSubcategory { Id = 4, DomainId = 1, Name = "Bootloader", Active = true, SortOrder = 40, CreatedAt = seedAt, UpdatedAt = seedAt },
+                new LessonSubcategory { Id = 5, DomainId = 1, Name = "通信接口", Active = true, SortOrder = 50, CreatedAt = seedAt, UpdatedAt = seedAt },
+                new LessonSubcategory { Id = 6, DomainId = 1, Name = "时钟与复位", Active = true, SortOrder = 60, CreatedAt = seedAt, UpdatedAt = seedAt },
+                new LessonSubcategory { Id = 7, DomainId = 2, Name = "BSW 配置", Active = true, SortOrder = 10, CreatedAt = seedAt, UpdatedAt = seedAt },
+                new LessonSubcategory { Id = 8, DomainId = 2, Name = "RTE 与 OS", Active = true, SortOrder = 20, CreatedAt = seedAt, UpdatedAt = seedAt },
+                new LessonSubcategory { Id = 9, DomainId = 2, Name = "UDS 诊断", Active = true, SortOrder = 30, CreatedAt = seedAt, UpdatedAt = seedAt },
+                new LessonSubcategory { Id = 10, DomainId = 2, Name = "CAN 通信", Active = true, SortOrder = 40, CreatedAt = seedAt, UpdatedAt = seedAt },
+                new LessonSubcategory { Id = 11, DomainId = 2, Name = "功能安全", Active = true, SortOrder = 50, CreatedAt = seedAt, UpdatedAt = seedAt },
+                new LessonSubcategory { Id = 12, DomainId = 3, Name = "需求管理", Active = true, SortOrder = 10, CreatedAt = seedAt, UpdatedAt = seedAt },
+                new LessonSubcategory { Id = 13, DomainId = 3, Name = "进度管理", Active = true, SortOrder = 20, CreatedAt = seedAt, UpdatedAt = seedAt },
+                new LessonSubcategory { Id = 14, DomainId = 3, Name = "风险管理", Active = true, SortOrder = 30, CreatedAt = seedAt, UpdatedAt = seedAt },
+                new LessonSubcategory { Id = 15, DomainId = 3, Name = "客户沟通", Active = true, SortOrder = 40, CreatedAt = seedAt, UpdatedAt = seedAt },
+                new LessonSubcategory { Id = 16, DomainId = 3, Name = "跨部门协作", Active = true, SortOrder = 50, CreatedAt = seedAt, UpdatedAt = seedAt },
+                new LessonSubcategory { Id = 17, DomainId = 4, Name = "缺陷管理", Active = true, SortOrder = 10, CreatedAt = seedAt, UpdatedAt = seedAt },
+                new LessonSubcategory { Id = 18, DomainId = 4, Name = "设计评审", Active = true, SortOrder = 20, CreatedAt = seedAt, UpdatedAt = seedAt },
+                new LessonSubcategory { Id = 19, DomainId = 4, Name = "测试验证", Active = true, SortOrder = 30, CreatedAt = seedAt, UpdatedAt = seedAt },
+                new LessonSubcategory { Id = 20, DomainId = 4, Name = "过程改进", Active = true, SortOrder = 40, CreatedAt = seedAt, UpdatedAt = seedAt });
+        });
+
+        modelBuilder.Entity<LessonTagOption>(e =>
+        {
+            e.ToTable("lesson_tag_options");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Name).HasMaxLength(40).IsRequired();
+            e.HasIndex(x => x.Name).IsUnique().HasDatabaseName("ux_lesson_tag_options_name");
+            e.HasIndex(x => new { x.Active, x.SortOrder }).HasDatabaseName("ix_lesson_tag_options_active_sort_order");
+            var seedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+            e.HasData(
+                new LessonTagOption { Id = 1, Name = "电机控制", Active = true, SortOrder = 10, CreatedAt = seedAt, UpdatedAt = seedAt },
+                new LessonTagOption { Id = 2, Name = "电源设计", Active = true, SortOrder = 20, CreatedAt = seedAt, UpdatedAt = seedAt },
+                new LessonTagOption { Id = 3, Name = "EMC", Active = true, SortOrder = 30, CreatedAt = seedAt, UpdatedAt = seedAt },
+                new LessonTagOption { Id = 4, Name = "CAN总线", Active = true, SortOrder = 40, CreatedAt = seedAt, UpdatedAt = seedAt },
+                new LessonTagOption { Id = 5, Name = "UDS诊断", Active = true, SortOrder = 50, CreatedAt = seedAt, UpdatedAt = seedAt },
+                new LessonTagOption { Id = 6, Name = "功能安全", Active = true, SortOrder = 60, CreatedAt = seedAt, UpdatedAt = seedAt },
+                new LessonTagOption { Id = 7, Name = "ISO 26262", Active = true, SortOrder = 70, CreatedAt = seedAt, UpdatedAt = seedAt },
+                new LessonTagOption { Id = 8, Name = "AUTOSAR", Active = true, SortOrder = 80, CreatedAt = seedAt, UpdatedAt = seedAt },
+                new LessonTagOption { Id = 9, Name = "Bootloader", Active = true, SortOrder = 90, CreatedAt = seedAt, UpdatedAt = seedAt },
+                new LessonTagOption { Id = 10, Name = "传感器标定", Active = true, SortOrder = 100, CreatedAt = seedAt, UpdatedAt = seedAt },
+                new LessonTagOption { Id = 11, Name = "需求变更", Active = true, SortOrder = 110, CreatedAt = seedAt, UpdatedAt = seedAt },
+                new LessonTagOption { Id = 12, Name = "客户评审", Active = true, SortOrder = 120, CreatedAt = seedAt, UpdatedAt = seedAt },
+                new LessonTagOption { Id = 13, Name = "测试用例", Active = true, SortOrder = 130, CreatedAt = seedAt, UpdatedAt = seedAt },
+                new LessonTagOption { Id = 14, Name = "缺陷复盘", Active = true, SortOrder = 140, CreatedAt = seedAt, UpdatedAt = seedAt },
+                new LessonTagOption { Id = 15, Name = "经验沉淀", Active = true, SortOrder = 150, CreatedAt = seedAt, UpdatedAt = seedAt });
+        });
+
+        modelBuilder.Entity<LessonMaterial>(e =>
+        {
+            e.ToTable("lessons");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Title).HasMaxLength(200).IsRequired();
+            e.Property(x => x.TypeCode).HasMaxLength(32).IsRequired();
+            e.Property(x => x.Description).HasColumnType("longtext").IsRequired();
+            e.HasIndex(x => x.TypeCode).HasDatabaseName("ix_lessons_type_code");
+            e.HasIndex(x => x.DomainId).HasDatabaseName("ix_lessons_domain_id");
+            e.HasIndex(x => x.SubcategoryId).HasDatabaseName("ix_lessons_subcategory_id");
+            e.HasIndex(x => x.UploaderId).HasDatabaseName("ix_lessons_uploader_id");
+            e.HasIndex(x => x.ReviewerId).HasDatabaseName("ix_lessons_reviewer_id");
+            e.HasIndex(x => x.CreatedById).HasDatabaseName("ix_lessons_created_by_id");
+            e.HasIndex(x => x.DepartmentId).HasDatabaseName("ix_lessons_department_id");
+            e.HasIndex(x => x.SectionId).HasDatabaseName("ix_lessons_section_id");
+            e.HasIndex(x => x.CreatedAt).HasDatabaseName("ix_lessons_created_at");
+            e.HasOne(x => x.Domain).WithMany().HasForeignKey(x => x.DomainId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Subcategory).WithMany().HasForeignKey(x => x.SubcategoryId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Uploader).WithMany().HasForeignKey(x => x.UploaderId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Reviewer).WithMany().HasForeignKey(x => x.ReviewerId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.CreatedBy).WithMany().HasForeignKey(x => x.CreatedById).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Department).WithMany().HasForeignKey(x => x.DepartmentId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Section).WithMany().HasForeignKey(x => x.SectionId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<LessonMaterialTag>(e =>
+        {
+            e.ToTable("lesson_material_tags");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Tag).HasMaxLength(40).IsRequired();
+            e.HasIndex(x => new { x.LessonId, x.Tag }).IsUnique().HasDatabaseName("ux_lesson_material_tags_lesson_id_tag");
+            e.HasIndex(x => x.Tag).HasDatabaseName("ix_lesson_material_tags_tag");
+            e.HasOne(x => x.Lesson).WithMany(l => l.TagLinks).HasForeignKey(x => x.LessonId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<LessonComment>(e =>
+        {
+            e.ToTable("lesson_comments");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Content).HasColumnType("longtext").IsRequired();
+            e.HasIndex(x => new { x.LessonId, x.CreatedAt }).HasDatabaseName("ix_lesson_comments_lesson_id_created_at");
+            e.HasIndex(x => x.UserId).HasDatabaseName("ix_lesson_comments_user_id");
+            e.HasOne(x => x.Lesson).WithMany(l => l.Comments).HasForeignKey(x => x.LessonId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Department).WithMany().HasForeignKey(x => x.DepartmentId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<SystemSetting>(e =>

@@ -18,14 +18,111 @@ public sealed class ConfigController : ControllerBase
     private readonly ProjectService _projects;
     private readonly MeetingTypeService _meetingTypes;
     private readonly RoleService _roles;
+    private readonly LessonConfigService _lessonConfig;
 
-    public ConfigController(ConfigService config, SystemSettingService settings, ProjectService projects, MeetingTypeService meetingTypes, RoleService roles)
+    public ConfigController(ConfigService config, SystemSettingService settings, ProjectService projects, MeetingTypeService meetingTypes, RoleService roles, LessonConfigService lessonConfig)
     {
         _config = config;
         _settings = settings;
         _projects = projects;
         _meetingTypes = meetingTypes;
         _roles = roles;
+        _lessonConfig = lessonConfig;
+    }
+
+    // ---------------- 经验教训配置 ----------------
+
+    [HttpGet("lesson-types")]
+    public async Task<ActionResult<IReadOnlyList<LessonTypeAdminDto>>> ListLessonTypes(CancellationToken ct) =>
+        Ok(await _lessonConfig.ListTypesAsync(User.GetActor(), ct));
+
+    [HttpPost("lesson-types")]
+    public async Task<ActionResult<LessonTypeAdminDto>> CreateLessonType([FromBody] SaveLessonTypeRequest request, CancellationToken ct)
+    {
+        var created = await _lessonConfig.CreateTypeAsync(request, User.GetActor(), ct);
+        return Created($"/api/config/lesson-types/{created.Id}", created);
+    }
+
+    [HttpPut("lesson-types/{id:long}")]
+    public async Task<ActionResult<LessonTypeAdminDto>> UpdateLessonType(
+        long id, [FromBody] SaveLessonTypeRequest request, CancellationToken ct) =>
+        Ok(await _lessonConfig.UpdateTypeAsync(id, request, User.GetActor(), ct));
+
+    [HttpDelete("lesson-types/{id:long}")]
+    public async Task<IActionResult> DeleteLessonType(long id, CancellationToken ct)
+    {
+        await _lessonConfig.DeleteTypeAsync(id, User.GetActor(), ct);
+        return NoContent();
+    }
+
+    [HttpGet("lesson-domains")]
+    public async Task<ActionResult<IReadOnlyList<LessonDomainAdminDto>>> ListLessonDomains(CancellationToken ct) =>
+        Ok(await _lessonConfig.ListDomainsAsync(User.GetActor(), ct));
+
+    [HttpPost("lesson-domains")]
+    public async Task<ActionResult<LessonDomainAdminDto>> CreateLessonDomain([FromBody] SaveLessonDomainRequest request, CancellationToken ct)
+    {
+        var created = await _lessonConfig.CreateDomainAsync(request, User.GetActor(), ct);
+        return Created($"/api/config/lesson-domains/{created.Id}", created);
+    }
+
+    [HttpPut("lesson-domains/{id:long}")]
+    public async Task<ActionResult<LessonDomainAdminDto>> UpdateLessonDomain(
+        long id, [FromBody] SaveLessonDomainRequest request, CancellationToken ct) =>
+        Ok(await _lessonConfig.UpdateDomainAsync(id, request, User.GetActor(), ct));
+
+    [HttpDelete("lesson-domains/{id:long}")]
+    public async Task<IActionResult> DeleteLessonDomain(long id, CancellationToken ct)
+    {
+        await _lessonConfig.DeleteDomainAsync(id, User.GetActor(), ct);
+        return NoContent();
+    }
+
+    [HttpGet("lesson-subcategories")]
+    public async Task<ActionResult<IReadOnlyList<LessonSubcategoryAdminDto>>> ListLessonSubcategories(
+        [FromQuery] long? domainId = null, CancellationToken ct = default) =>
+        Ok(await _lessonConfig.ListSubcategoriesAsync(domainId, User.GetActor(), ct));
+
+    [HttpPost("lesson-subcategories")]
+    public async Task<ActionResult<LessonSubcategoryAdminDto>> CreateLessonSubcategory([FromBody] SaveLessonSubcategoryRequest request, CancellationToken ct)
+    {
+        var created = await _lessonConfig.CreateSubcategoryAsync(request, User.GetActor(), ct);
+        return Created($"/api/config/lesson-subcategories/{created.Id}", created);
+    }
+
+    [HttpPut("lesson-subcategories/{id:long}")]
+    public async Task<ActionResult<LessonSubcategoryAdminDto>> UpdateLessonSubcategory(
+        long id, [FromBody] SaveLessonSubcategoryRequest request, CancellationToken ct) =>
+        Ok(await _lessonConfig.UpdateSubcategoryAsync(id, request, User.GetActor(), ct));
+
+    [HttpDelete("lesson-subcategories/{id:long}")]
+    public async Task<IActionResult> DeleteLessonSubcategory(long id, CancellationToken ct)
+    {
+        await _lessonConfig.DeleteSubcategoryAsync(id, User.GetActor(), ct);
+        return NoContent();
+    }
+
+    [HttpGet("lesson-tags")]
+    public async Task<ActionResult<IReadOnlyList<LessonTagAdminDto>>> ListLessonTags(CancellationToken ct) =>
+        Ok(await _lessonConfig.ListTagsAsync(User.GetActor(), ct));
+
+    [HttpPost("lesson-tags")]
+    public async Task<ActionResult<LessonTagAdminDto>> CreateLessonTag([FromBody] SaveLessonTagRequest request, CancellationToken ct)
+    {
+        var created = await _lessonConfig.CreateTagAsync(request, User.GetActor(), ct);
+        return Created($"/api/config/lesson-tags/{created.Id}", created);
+    }
+
+    [HttpPut("lesson-tags/{id:long}")]
+    public async Task<ActionResult<LessonTagAdminDto>> UpdateLessonTag(
+        long id, [FromBody] SaveLessonTagRequest request, CancellationToken ct) =>
+        Ok(await _lessonConfig.UpdateTagAsync(id, request, User.GetActor(), ct));
+
+    [HttpDelete("lesson-tags/{id:long}")]
+    public async Task<IActionResult> DeleteLessonTag(long id, CancellationToken ct)
+    {
+        await _lessonConfig.DeleteTagAsync(id, User.GetActor(), ct);
+        return NoContent();
     }
 
     [HttpGet("roles")]

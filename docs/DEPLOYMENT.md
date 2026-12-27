@@ -1,9 +1,9 @@
 # Windows Server + IIS 部署手册
 
-本文档面向研发中心运维 / 管理员，说明如何把「研发中心北辰管理系统」（当前版本 **v1.7.0**，版本号见仓库根目录 `VERSION`）部署到 Windows Server + 已有 MySQL 8.0 环境。应用层无状态（附件文件本体存放于可配置的持久化上传目录），可横向扩展。提供三种部署方式：
+本文档面向研发中心运维 / 管理员，说明如何把「研发中心北辰管理系统」（当前版本 **v1.8.0**，版本号见仓库根目录 `VERSION`）部署到 Windows Server + 已有 MySQL 8.0 环境。应用层无状态（附件文件本体存放于可配置的持久化上传目录），可横向扩展。提供三种部署方式：
 
 - **方式一（本文第 1–9 节）**：IIS 站点托管发布包（`dist/publish`），适合已有 IIS 运维体系的服务器；
-- **方式二（第 10 节）**：**Windows 安装向导安装包**（`dist/RdCenterTaskManagement-Setup-1.7.0.exe`），双击向导一键完成数据库初始化、生产配置、Windows 自启动服务注册、防火墙规则与健康检查；安装包内置前端、自包含 .NET 8 运行时与 MySQL 8.0 运行时，默认使用「内置 MySQL 8.0」模式，**无需预先安装 .NET、MySQL 或配置 IIS**（也可选择连接已有 MySQL）。
+- **方式二（第 10 节）**：**Windows 安装向导安装包**（`dist/RdCenterTaskManagement-Setup-1.8.0.exe`），双击向导一键完成数据库初始化、生产配置、Windows 自启动服务注册、防火墙规则与健康检查；安装包内置前端、自包含 .NET 8 运行时与 MySQL 8.0 运行时，默认使用「内置 MySQL 8.0」模式，**无需预先安装 .NET、MySQL 或配置 IIS**（也可选择连接已有 MySQL）。
 - **方式三（第 10.5 节）**：**局域网自包含便携部署包**（`dist/rd-center-task-management-lan-win-x64.zip`），内置前端、自包含 .NET 8 运行时与 MySQL 8.0 运行时，解压后运行 `deploy.bat` 一键完成内置 MySQL 初始化、数据库授权、生成生产配置（默认监听 `0.0.0.0:<端口>`，局域网内其他电脑可访问）并启动服务（管理员身份注册应用与内置 MySQL 两个 Windows 服务并自动放行防火墙，普通权限为后台进程模式），配套 `start-server.bat` / `stop-server.bat` / `status-server.bat` 与 `deploy-config.ini` 配置化脚本。
 
 ## 1. 服务器前置
@@ -201,7 +201,7 @@ dotnet publish backend/src/RdCenter.Api/RdCenter.Api.csproj -c Release -o dist/p
    - **自动备份保护**：应用启动发现待执行迁移且数据库已有表结构时，会先调用 `mysqldump` 把完整数据库备份到 `Database:BackupDirectory`（默认 `C:\ProgramData\RdCenterTaskManagement\backups\`；IIS 多实例环境请确保应用池身份对该目录有写权限，或配置其他可写目录）；备份失败默认中止启动，可通过 `Database:AllowMigrateWithoutBackup=true` 显式放开（不推荐）。
    - **绝不执行 `scripts/reset-demo-data.sql`**（仅本地演示/自动化测试空库使用，且带非演示数据安全拦截）；`Database:SeedDemoData` 生产必须为 `false`，即便误设为 `true`，只要库中存在任意业务数据也不会写入演示数据。
    - 升级前可手工再备份一次：`mysqldump --single-transaction --routines --triggers rd_center_tasks > backup-before-upgrade.sql`。
-4. 冒烟：`GET /api/health`、登录、确认升级前已有的成员 / 任务 / 工时 / 项目 / 会议纪要与统计数据仍在；确认联系人页「关于本系统」展示的版本号已更新，历史纯文本任务描述 / 会议内容可正常显示，任务 / 会议 / 待办可上传并下载附件；确认「系统配置 → 角色管理」已初始化管理员 / 部门经理 / 成员 3 个内置角色、可新增自定义角色并出现在成员管理角色下拉中、「系统配置 → 角色与口径说明」仍可打开；确认「支持 → 意见反馈」可见、可新建反馈（富文本字体 / 字号 / 颜色 / 背景色与全屏编辑）、管理员可标记已解决 / 删除 / 批量操作、报表视图与 Excel / PDF 导出正常；确认「敏捷看板 → 报表视图」可展示任务 / 待办饼图与按部门 / 按人员柱状图，并可用「高级查询」按任意人员 / 部门 / 科室 / 负荷分组动态筛选；确认「系统配置 → 会议类型」保留 / 可维护会议类型，历史会议主持人已回填且新建会议必须填写主持人，登录页主标题跑马灯与副标题短句正常轮换（30 条/30 天）；打开「敏捷看板」并刷新快照、查看一条工时日志；在「系统配置 → 项目管理」确认项目列表可读取、任务可选择项目；打开「负荷管理」「使用说明」「会议纪要」页面正常；在「会议纪要」可新建会议并添加待办，在敏捷看板选中成员可见独立「会议纪要与待办」看板，Excel / Word 导出可下载。
+4. 冒烟：`GET /api/health`、登录、确认升级前已有的成员 / 任务 / 工时 / 项目 / 会议纪要与统计数据仍在；确认联系人页「关于本系统」展示的版本号已更新，历史纯文本任务描述 / 会议内容可正常显示，任务 / 会议 / 待办可上传并下载附件；确认「系统配置 → 角色管理」已初始化管理员 / 部门经理 / 成员 3 个内置角色、可新增自定义角色并出现在成员管理角色下拉中、「系统配置 → 角色与口径说明」仍可打开；确认「支持 → 意见反馈」可见、可新建反馈（富文本字体 / 字号 / 颜色 / 背景色与全屏编辑）、管理员可标记已解决 / 删除 / 批量操作、报表视图与 Excel / PDF 导出正常；确认工作台「系统报表」下方出现「经验教训」板块：可上传材料（内容分类 / 一级领域 → 二级分类联动 / 标签 / 富文本描述 / 上传人审核人 / 附件）、查看详情并下载附件、发表 / 编辑评论、高级查询与报表视图正常；「系统配置 → 经验教训配置」已初始化 2 个内容分类、4 个一级领域及对应二级分类与 15 个常用标签，可新增 / 停用 / 删除选项并在上传下拉中生效；确认「敏捷看板 → 报表视图」可展示任务 / 待办饼图与按部门 / 按人员柱状图，并可用「高级查询」按任意人员 / 部门 / 科室 / 负荷分组动态筛选；确认「系统配置 → 会议类型」保留 / 可维护会议类型，历史会议主持人已回填且新建会议必须填写主持人，登录页主标题跑马灯与副标题短句正常轮换（30 条/30 天）；打开「敏捷看板」并刷新快照、查看一条工时日志；在「系统配置 → 项目管理」确认项目列表可读取、任务可选择项目；打开「负荷管理」「使用说明」「会议纪要」页面正常；在「会议纪要」可新建会议并添加待办，在敏捷看板选中成员可见独立「会议纪要与待办」看板，Excel / Word 导出可下载。
 5. 回滚（应用）：应用目录切回上一版。数据库回滚（仅当迁移异常）：在维护窗口使用升级前备份恢复：
    `mysql -h <host> -P <port> -u root -p < backup-before-upgrade.sql`（应用自动备份文件同样可用 `mysql ... < <备份>.sql` 恢复；备份包含 CREATE DATABASE / USE 语句）。EF 迁移的 Down 仅在明确需要时手工执行。
 
@@ -223,6 +223,7 @@ dotnet publish backend/src/RdCenter.Api/RdCenter.Api.csproj -c Release -o dist/p
 - [ ] 「系统配置 → 会议类型」至少保留一个启用类型；新建 / 编辑会议强制填写会议主持人
 - [ ] 「系统配置 → 角色管理」至少保留一个启用角色与一名启用中的管理员（admin 权限级别）；自定义角色权限级别变更后相关成员需重新登录
 - [ ] 意见反馈导出 Excel / PDF 中文正常，管理员可处理 / 批量处理与删除反馈
+- [ ] 经验教训：上传材料（内容分类 / 一级领域 → 二级分类 / 标签 / 富文本 / 上传人审核人 / 附件）、全员下载附件、评论、高级查询与报表视图正常；「系统配置 → 经验教训配置」四类选项可维护，停用 / 删除受引用保护且历史材料保留原名称 / 标签
 - [ ] 「敏捷看板 → 报表视图 → 高级查询」按人员 / 部门 / 科室 / 负荷分组筛选均返回匹配统计（升级后建议管理员冒烟一次）
 - [ ] 应用池回收 / 服务器重启后，验证后台快照刷新日志与看板显示
 
@@ -283,7 +284,7 @@ cp -r dist/mysql-runtime/. dist/installer-app/mysql/
 "D:\TOOLS\InnoSetup6\ISCC.exe" installer\RdCenterTaskManagement.iss
 ```
 
-产物：`dist/RdCenterTaskManagement-Setup-1.7.0.exe`（约 66.79 MB，版本由根目录 `VERSION` 同步到 Inno Setup 脚本）与 `dist/rd-center-task-management-lan-win-x64.zip`（约 79.28 MB，自包含局域网一键部署包）。安装包结构：
+产物：`dist/RdCenterTaskManagement-Setup-1.8.0.exe`（70194698 字节，约 66.94 MB，产品版本 1.8.0，版本由根目录 `VERSION` 同步到 Inno Setup 脚本）与 `dist/rd-center-task-management-lan-win-x64.zip`（83353285 字节，约 79.49 MB，466 个文件，自包含局域网一键部署包）；另有 `dist/rd-center-task-management.zip`（37347323 字节，约 35.62 MB，154 个文件，框架依赖便携发布包）。v1.8.0 增量迁移 `AddLessonsLearned` 新增 7 张经验教训表与默认选项，升级自动先备份后执行并保留既有数据。安装包结构：
 - 自包含程序、前端页面与内置 MySQL 8.0 运行时（`dist/installer-app` 全部文件，含 `RdCenter.Api.exe`、`wwwroot` 与 `mysql` 目录：`mysqld` / `mysql` / `mysqldump` / `mysqladmin`、必要 DLL / VC 运行库、字符集与插件）；
 - `installer/install-service.ps1`（内置 MySQL 初始化、root 密码文件、建库建账号、升级前备份、写生产配置、注册并启动应用与内置 MySQL Windows 服务、防火墙规则、健康检查、关闭引导管理员后重启；并支持外部 MySQL 模式）；
 - `installer/uninstall-service.ps1`（卸载时停止并删除应用服务 RdCenterTaskManagement、内置 MySQL 服务 RdCenterMySQL 与防火墙规则，保留数据目录）；
@@ -292,7 +293,7 @@ cp -r dist/mysql-runtime/. dist/installer-app/mysql/
 
 ### 10.2 安装向导（管理员交互）
 
-1. 以管理员身份双击 `RdCenterTaskManagement-Setup-1.7.0.exe`；向导：欢迎 → 安装目录（默认 `C:\Program Files\RdCenterTaskManagement`）→ **数据库部署方式** →（可选）已有 MySQL 配置页 → 服务与管理员配置页 → 准备安装 → 安装完成。
+1. 以管理员身份双击 `RdCenterTaskManagement-Setup-1.8.0.exe`；向导：欢迎 → 安装目录（默认 `C:\Program Files\RdCenterTaskManagement`）→ **数据库部署方式** →（可选）已有 MySQL 配置页 → 服务与管理员配置页 → 准备安装 → 安装完成。
 2. **数据库部署方式页**：
    - **内置 MySQL 8.0（默认推荐）**：安装包自带 MySQL 运行时，自动初始化并注册本机 MySQL 服务 `RdCenterMySQL`（仅监听 `127.0.0.1`），无需预先安装 MySQL，将跳过下一页的 MySQL 连接配置；
    - **使用已有 MySQL 8.0+**：填写主机（默认 127.0.0.1）、端口（3306）、数据库名（rd_center_tasks）、应用账号（rd_app）与应用密码（默认随机生成，可修改；不能含分号 / 引号 / 换行）、MySQL 管理员账号（root）与密码。安装脚本会执行 `CREATE DATABASE IF NOT EXISTS`、创建 / 更新应用账号并授予该库全部权限、尝试 `SET GLOBAL log_bin_trust_function_creators = 1`。
@@ -304,7 +305,7 @@ cp -r dist/mysql-runtime/. dist/installer-app/mysql/
 ### 10.3 静默安装（批量部署）
 
 ```bat
-RdCenterTaskManagement-Setup-1.7.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART ^
+RdCenterTaskManagement-Setup-1.8.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART ^
   /DIR="D:\RdCenterTaskManagement" ^
   /PORT=5080 /LISTENHOST=0.0.0.0 /DBMODE=embedded /MYSQLPORT=3307 ^
   /ADMINUSER=admin /ADMINNAME=Administrator /ADMINPASSWORD=<管理员密码>
@@ -319,9 +320,9 @@ RdCenterTaskManagement-Setup-1.7.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART 
 - 服务：`sc query RdCenterTaskManagement` / `sc stop RdCenterTaskManagement` / `sc start RdCenterTaskManagement`；服务显示名 `RdCenter Task Management System`，启动类型自动，失败按 5s / 10s / 30s 重启。
 - 配置：`<安装目录>\appsettings.Production.json`；修改后重启服务；`install.log` 记录安装步骤（不含明文密码）。
 - 升级（保留数据）：运行新版安装程序并选择相同目录与**相同的数据库名/主机/端口**（默认 `rd_center_tasks`），`PrepareToInstall` 先停止并移除旧服务；`install-service.ps1` 检测到已有数据库会先备份到 `C:\ProgramData\RdCenterTaskManagement\backups\`，再仅执行 `CREATE DATABASE IF NOT EXISTS`、账号授权与增量迁移，**不会删除任何已有成员、任务、工时、项目、会议数据与附件**；原 `appsettings.Production.json` 备份后沿用 JWT 密钥与 `Attachments.UploadDirectory`（附件目录）。演示数据仅在完全空库写入。
-- 版本说明：v1.7.0（第十二轮）新增可配置角色（`roles` 表 + 成员管理角色下拉读取启用角色；自定义角色绑定管理员 / 部门经理 / 成员权限级别，权限按级别判定，权限级别变更时该角色成员需重新登录）、全屏编辑（多行文本框与富文本右下角全屏放大 / 缩小回原位，Esc 仅退出全屏）、富文本字体 / 字号 / 字体颜色 / 文本背景色（前后端受控样式白名单防 XSS）与「支持 → 意见反馈」（`feedbacks` 表，所有成员可提交与编辑未解决反馈，管理员可改状态 / 标记已解决 / 删除 / 批量操作，支持高级查询、列表 / 报表视图与导出 Excel / PDF）；迁移 `AddRolesAndFeedbacks` 为增量变更（新增 `roles`、`feedbacks` 表，内置三角色 seed，`users.role` 扩宽为 varchar(32)），升级安装自动先备份再迁移，既有成员、任务、工时、项目、会议数据与历史角色编码（admin / manager / member）保持原样。同时保留 v1.6.0 内置 MySQL 8.0 运行时默认一键部署、外部 MySQL 模式与局域网监听 / 部署脚本能力。内置 MySQL 数据目录 `C:\ProgramData\RdCenterTaskManagement\mysql-data\` 在升级与卸载时均保留，服务名为 `RdCenterMySQL`。
+- 版本说明：v1.8.0（第十三轮）在工作台「系统报表」下方新增「经验教训」板块与「系统配置 → 经验教训配置」，支持全员上传 / 下载问题复盘报告与知识分享材料（标题、内容分类、一级模块领域 → 二级分类联动、常用标签与个性标签、富文本材料描述与评论、上传人 / 审核人、附件复用附件体系）、高级查询与报表视图；迁移 `AddLessonsLearned` 为增量变更（新增 `lesson_types` / `lesson_domains` / `lesson_subcategories` / `lesson_tag_options` / `lessons` / `lesson_material_tags` / `lesson_comments` 7 张表，内置 2 个内容分类、4 个一级领域、20 个二级分类、15 个常用标签的默认配置；`attachments.entity_type` 增加 `lesson`），既有表结构与数据保持不变。v1.7.0（第十二轮）新增可配置角色（`roles` 表 + 成员管理角色下拉读取启用角色；自定义角色绑定管理员 / 部门经理 / 成员权限级别，权限按级别判定，权限级别变更时该角色成员需重新登录）、全屏编辑（多行文本框与富文本右下角全屏放大 / 缩小回原位，Esc 仅退出全屏）、富文本字体 / 字号 / 字体颜色 / 文本背景色（前后端受控样式白名单防 XSS）与「支持 → 意见反馈」（`feedbacks` 表，所有成员可提交与编辑未解决反馈，管理员可改状态 / 标记已解决 / 删除 / 批量操作，支持高级查询、列表 / 报表视图与导出 Excel / PDF）；迁移 `AddRolesAndFeedbacks` 为增量变更（新增 `roles`、`feedbacks` 表，内置三角色 seed，`users.role` 扩宽为 varchar(32)），升级安装自动先备份再迁移，既有成员、任务、工时、项目、会议数据与历史角色编码（admin / manager / member）保持原样。同时保留 v1.6.0 内置 MySQL 8.0 运行时默认一键部署、外部 MySQL 模式与局域网监听 / 部署脚本能力。内置 MySQL 数据目录 `C:\ProgramData\RdCenterTaskManagement\mysql-data\` 在升级与卸载时均保留，服务名为 `RdCenterMySQL`。
 - 卸载：设置 → 应用 → 研发中心北辰管理系统（或开始菜单卸载）；`[UninstallRun]` 先停止并删除应用服务 `RdCenterTaskManagement`、内置 MySQL 服务 `RdCenterMySQL` 与防火墙规则，再删除程序文件与生成的配置；**数据库数据保留（外部 MySQL 数据或内置 MySQL 的 `C:\ProgramData\RdCenterTaskManagement\mysql-data\`），`C:\ProgramData\RdCenterTaskManagement\backups\` 备份与 `C:\ProgramData\RdCenterTaskManagement\uploads\` 附件文件保留**，如需彻底清理请手动删除对应数据目录或 `DROP DATABASE`。附件文件目录不在 `mysqldump` 备份范围内，请定期单独备份 `uploads\`。
-- 未在本机实际执行安装向导的说明：本机自动化验证环境禁止执行包含提权、Windows 服务注册、防火墙规则与 PowerShell ExecutionPolicy 绕过的安装程序，因此自动验证覆盖到“安装包编译成功（1.7.0，含内置 MySQL 运行时）、安装 / 卸载脚本与局域网部署脚本通过 PowerShell 语法解析、自包含局域网部署包（含内置 MySQL）以普通权限后台进程模式完成首次初始化部署 / `0.0.0.0` 监听 / 局域网 IP 访问 / 启停 / 端口修改 / 升级前数据库备份与数据保留验证 / 外部 MySQL 兼容与模式切换守卫验证”；完整安装向导、Windows 服务注册与防火墙自动放行流程请在测试机或本机以管理员身份双击安装包或右键以管理员身份运行 `deploy.bat` 验证（详见 README、`installer/README-INSTALL.txt` 与 `deploy/README-LAN-DEPLOY.txt`）。
+- 未在本机实际执行安装向导的说明：本机自动化验证环境禁止执行包含提权、Windows 服务注册、防火墙规则与 PowerShell ExecutionPolicy 绕过的安装程序，因此自动验证覆盖到“安装包编译成功（1.8.0，含内置 MySQL 运行时）、安装 / 卸载脚本与局域网部署脚本通过 PowerShell 语法解析、自包含局域网部署包（含内置 MySQL）以普通权限后台进程模式完成首次初始化部署 / `0.0.0.0` 监听 / 局域网 IP 访问 / 启停 / 端口修改 / 升级前数据库备份与数据保留验证 / 外部 MySQL 兼容与模式切换守卫验证”；完整安装向导、Windows 服务注册与防火墙自动放行流程请在测试机或本机以管理员身份双击安装包或右键以管理员身份运行 `deploy.bat` 验证（详见 README、`installer/README-INSTALL.txt` 与 `deploy/README-LAN-DEPLOY.txt`）。
 
 ### 10.5 局域网自包含便携部署包（无需安装向导 / 无需预先安装 .NET 或 MySQL）
 

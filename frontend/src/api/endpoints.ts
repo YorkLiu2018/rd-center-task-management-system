@@ -19,6 +19,14 @@ import type {
   FeedbackStatus,
   Granularity,
   InitialAdminHint,
+  LessonAnalyticsResponse,
+  LessonComment,
+  LessonDomainAdmin,
+  LessonItem,
+  LessonOptions,
+  LessonSubcategoryAdmin,
+  LessonTagAdmin,
+  LessonTypeAdmin,
   LoadGranularity,
   LoadGroup,
   LoadGroupDetail,
@@ -50,6 +58,9 @@ import type {
   RoleAdmin,
   RoleOption,
   SaveRolePayload,
+  SaveLessonConfigPayload,
+  SaveLessonPayload,
+  SaveLessonSubcategoryPayload,
   Section,
   SectionAdmin,
   TaskAnalyticsResponse,
@@ -194,6 +205,31 @@ export const configApi = {
   settings: () => api<ContactInfo>('/config/settings'),
   updateSettings: (payload: { developerName: string; email: string }) =>
     api<ContactInfo>('/config/settings', { method: 'PUT', body: payload }),
+  lessonTypes: () => api<LessonTypeAdmin[]>('/config/lesson-types'),
+  createLessonType: (payload: SaveLessonConfigPayload) =>
+    api<LessonTypeAdmin>('/config/lesson-types', { method: 'POST', body: payload }),
+  updateLessonType: (id: number, payload: SaveLessonConfigPayload) =>
+    api<LessonTypeAdmin>(`/config/lesson-types/${id}`, { method: 'PUT', body: payload }),
+  deleteLessonType: (id: number) => api<void>(`/config/lesson-types/${id}`, { method: 'DELETE' }),
+  lessonDomains: () => api<LessonDomainAdmin[]>('/config/lesson-domains'),
+  createLessonDomain: (payload: SaveLessonConfigPayload) =>
+    api<LessonDomainAdmin>('/config/lesson-domains', { method: 'POST', body: payload }),
+  updateLessonDomain: (id: number, payload: SaveLessonConfigPayload) =>
+    api<LessonDomainAdmin>(`/config/lesson-domains/${id}`, { method: 'PUT', body: payload }),
+  deleteLessonDomain: (id: number) => api<void>(`/config/lesson-domains/${id}`, { method: 'DELETE' }),
+  lessonSubcategories: (domainId?: number | '') =>
+    api<LessonSubcategoryAdmin[]>(`/config/lesson-subcategories${qs({ domainId })}`),
+  createLessonSubcategory: (payload: SaveLessonSubcategoryPayload) =>
+    api<LessonSubcategoryAdmin>('/config/lesson-subcategories', { method: 'POST', body: payload }),
+  updateLessonSubcategory: (id: number, payload: SaveLessonSubcategoryPayload) =>
+    api<LessonSubcategoryAdmin>(`/config/lesson-subcategories/${id}`, { method: 'PUT', body: payload }),
+  deleteLessonSubcategory: (id: number) => api<void>(`/config/lesson-subcategories/${id}`, { method: 'DELETE' }),
+  lessonTags: () => api<LessonTagAdmin[]>('/config/lesson-tags'),
+  createLessonTag: (payload: SaveLessonConfigPayload) =>
+    api<LessonTagAdmin>('/config/lesson-tags', { method: 'POST', body: payload }),
+  updateLessonTag: (id: number, payload: SaveLessonConfigPayload) =>
+    api<LessonTagAdmin>(`/config/lesson-tags/${id}`, { method: 'PUT', body: payload }),
+  deleteLessonTag: (id: number) => api<void>(`/config/lesson-tags/${id}`, { method: 'DELETE' }),
 };
 
 export const meetingTypesApi = {
@@ -541,4 +577,67 @@ export const feedbackApi = {
     api<BatchUpdateResponse>('/feedback/batch-delete', { method: 'POST', body: { ids } }),
   exportPath: (params: FeedbackQuery, format: 'xlsx' | 'pdf', lang: 'zh' | 'en') =>
     `/feedback/export${qs({ ...feedbackQueryParams(params), format, lang })}`,
+};
+
+export interface LessonQuery {
+  keyword?: string;
+  type?: string;
+  domainId?: number | '';
+  subcategoryId?: number | '';
+  tag?: string;
+  uploaderId?: number | '';
+  reviewerId?: number | '';
+  departmentId?: number | '';
+  sectionId?: number | '';
+  uploaderKeyword?: string;
+  reviewerKeyword?: string;
+  tagKeyword?: string;
+  departmentKeyword?: string;
+  from?: string;
+  to?: string;
+  mineOnly?: boolean;
+  page?: number;
+  pageSize?: number;
+}
+
+function lessonQueryParams(params: LessonQuery): Record<string, QueryValue> {
+  return {
+    keyword: params.keyword,
+    type: params.type,
+    domainId: params.domainId,
+    subcategoryId: params.subcategoryId,
+    tag: params.tag,
+    uploaderId: params.uploaderId,
+    reviewerId: params.reviewerId,
+    departmentId: params.departmentId,
+    sectionId: params.sectionId,
+    uploaderKeyword: params.uploaderKeyword,
+    reviewerKeyword: params.reviewerKeyword,
+    tagKeyword: params.tagKeyword,
+    departmentKeyword: params.departmentKeyword,
+    from: params.from,
+    to: params.to,
+    mineOnly: params.mineOnly ? true : undefined,
+  };
+}
+
+export const lessonsApi = {
+  options: () => api<LessonOptions>('/lessons/options'),
+  list: (params: LessonQuery = {}) =>
+    api<PagedResult<LessonItem>>(
+      `/lessons${qs({ ...lessonQueryParams(params), page: params.page, pageSize: params.pageSize })}`,
+    ),
+  analytics: (params: LessonQuery = {}) =>
+    api<LessonAnalyticsResponse>(`/lessons/analytics${qs(lessonQueryParams(params))}`),
+  get: (id: number) => api<LessonItem>(`/lessons/${id}`),
+  create: (payload: SaveLessonPayload) => api<LessonItem>('/lessons', { method: 'POST', body: payload }),
+  update: (id: number, payload: SaveLessonPayload) =>
+    api<LessonItem>(`/lessons/${id}`, { method: 'PUT', body: payload }),
+  remove: (id: number) => api<void>(`/lessons/${id}`, { method: 'DELETE' }),
+  addComment: (id: number, content: string) =>
+    api<LessonComment>(`/lessons/${id}/comments`, { method: 'POST', body: { content } }),
+  updateComment: (id: number, commentId: number, content: string) =>
+    api<LessonComment>(`/lessons/${id}/comments/${commentId}`, { method: 'PUT', body: { content } }),
+  deleteComment: (id: number, commentId: number) =>
+    api<void>(`/lessons/${id}/comments/${commentId}`, { method: 'DELETE' }),
 };

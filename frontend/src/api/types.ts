@@ -91,7 +91,7 @@ export interface User {
   indirectLeaderName: string | null;
 }
 
-export type AttachmentEntityType = 'task' | 'meeting' | 'meeting_todo';
+export type AttachmentEntityType = 'task' | 'meeting' | 'meeting_todo' | 'lesson';
 
 export interface Attachment {
   id: number;
@@ -1146,4 +1146,234 @@ export interface FeedbackAnalyticsResponse {
   categories: FeedbackCategoryAnalytics[];
   departments: FeedbackDepartmentAnalytics[];
   submitters: FeedbackSubmitterAnalytics[];
+}
+
+// ---------------- 经验教训 ----------------
+export interface LessonTypeOption {
+  id: number;
+  code: string;
+  name: string;
+  active: boolean;
+  sortOrder: number;
+  isSystem: boolean;
+}
+
+export interface LessonSubcategoryOption {
+  id: number;
+  domainId: number;
+  name: string;
+  active: boolean;
+  sortOrder: number;
+}
+
+export interface LessonDomainOption {
+  id: number;
+  name: string;
+  active: boolean;
+  sortOrder: number;
+  subcategories: LessonSubcategoryOption[];
+}
+
+export interface LessonTagOption {
+  id: number;
+  name: string;
+  active: boolean;
+  sortOrder: number;
+}
+
+export interface LessonOptions {
+  types: LessonTypeOption[];
+  domains: LessonDomainOption[];
+  tags: LessonTagOption[];
+}
+
+export interface LessonTypeAdmin {
+  id: number;
+  code: string;
+  name: string;
+  active: boolean;
+  sortOrder: number;
+  isSystem: boolean;
+  materialCount: number;
+}
+
+export interface LessonDomainAdmin {
+  id: number;
+  name: string;
+  active: boolean;
+  sortOrder: number;
+  subcategoryCount: number;
+  materialCount: number;
+}
+
+export interface LessonSubcategoryAdmin {
+  id: number;
+  domainId: number;
+  domainName: string;
+  name: string;
+  active: boolean;
+  sortOrder: number;
+  materialCount: number;
+}
+
+export interface LessonTagAdmin {
+  id: number;
+  name: string;
+  active: boolean;
+  sortOrder: number;
+  materialCount: number;
+}
+
+export interface SaveLessonConfigPayload {
+  name: string;
+  sortOrder: number;
+  active: boolean;
+}
+
+export interface SaveLessonSubcategoryPayload {
+  domainId: number;
+  name: string;
+  sortOrder: number;
+  active: boolean;
+}
+
+export interface LessonComment {
+  id: number;
+  lessonId: number;
+  userId: number;
+  userName: string;
+  userUsername: string;
+  departmentId: number;
+  departmentName: string;
+  sectionName: string | null;
+  content: string;
+  createdAt: string;
+  updatedAt: string;
+  canEdit: boolean;
+  canDelete: boolean;
+}
+
+export interface LessonItem {
+  id: number;
+  title: string;
+  typeCode: string;
+  typeName: string;
+  domainId: number;
+  domainName: string;
+  subcategoryId: number;
+  subcategoryName: string;
+  description: string;
+  tags: string[];
+  uploaderId: number;
+  uploaderName: string;
+  uploaderUsername: string;
+  reviewerId: number;
+  reviewerName: string;
+  reviewerUsername: string;
+  createdById: number;
+  createdByName: string;
+  departmentId: number;
+  departmentName: string;
+  sectionId: number | null;
+  sectionName: string | null;
+  createdAt: string;
+  updatedAt: string;
+  attachmentCount: number;
+  commentCount: number;
+  canEdit: boolean;
+  canDelete: boolean;
+  attachments: Attachment[];
+  comments?: LessonComment[] | null;
+}
+
+export interface SaveLessonPayload {
+  title: string;
+  type: string;
+  domainId: number;
+  subcategoryId: number;
+  description: string;
+  uploaderId: number | null;
+  reviewerId: number | null;
+  tags: string[];
+}
+
+export interface LessonSummaryAnalytics {
+  total: number;
+  knowledge: number;
+  experience: number;
+  attachmentCount: number;
+  commentCount: number;
+  domainCount: number;
+  subcategoryCount: number;
+  tagCount: number;
+  uploaderCount: number;
+}
+
+export interface LessonTypeAnalytics {
+  typeCode: string;
+  label: string;
+  total: number;
+}
+
+export interface LessonDomainAnalytics {
+  domainId: number;
+  domainName: string;
+  total: number;
+  typeCounts: Record<string, number>;
+}
+
+export interface LessonSubcategoryAnalytics {
+  subcategoryId: number;
+  domainId: number;
+  domainName: string;
+  subcategoryName: string;
+  total: number;
+  typeCounts: Record<string, number>;
+}
+
+export interface LessonTagAnalytics {
+  tag: string;
+  total: number;
+}
+
+export interface LessonUploaderAnalytics {
+  userId: number;
+  userName: string;
+  departmentName: string | null;
+  sectionName: string | null;
+  total: number;
+  typeCounts: Record<string, number>;
+}
+
+export interface LessonAnalyticsResponse {
+  date: string;
+  keyword: string | null;
+  type: string | null;
+  typeName: string | null;
+  domainId: number | null;
+  domainName: string | null;
+  subcategoryId: number | null;
+  subcategoryName: string | null;
+  tag: string | null;
+  uploaderId: number | null;
+  uploaderName: string | null;
+  reviewerId: number | null;
+  reviewerName: string | null;
+  departmentId: number | null;
+  departmentName: string | null;
+  sectionId: number | null;
+  sectionName: string | null;
+  uploaderKeyword: string | null;
+  reviewerKeyword: string | null;
+  tagKeyword: string | null;
+  departmentKeyword: string | null;
+  from: string | null;
+  to: string | null;
+  mineOnly: boolean;
+  summary: LessonSummaryAnalytics;
+  types: LessonTypeAnalytics[];
+  domains: LessonDomainAnalytics[];
+  subcategories: LessonSubcategoryAnalytics[];
+  tags: LessonTagAnalytics[];
+  uploaders: LessonUploaderAnalytics[];
 }

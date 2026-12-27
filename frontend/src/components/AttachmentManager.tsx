@@ -121,7 +121,7 @@ export function AttachmentManager({
   const addPending = (files: File[]) => {
     if (!onPendingChange) return;
     if (pending.length + files.length > MAX_ATTACHMENTS_PER_ENTITY) {
-      toast.error(t('每个任务 / 会议 / 待办最多上传 20 个附件，请先删除不再需要的附件。'));
+      toast.error(t('每个任务 / 会议 / 待办 / 经验教训材料最多上传 20 个附件，请先删除不再需要的附件。'));
       return;
     }
     onPendingChange([...pending, ...files]);
@@ -144,7 +144,7 @@ export function AttachmentManager({
     }
     if (!entityId) return;
     if (items.length + valid.length > MAX_ATTACHMENTS_PER_ENTITY) {
-      toast.error(t('每个任务 / 会议 / 待办最多上传 20 个附件，请先删除不再需要的附件。'));
+      toast.error(t('每个任务 / 会议 / 待办 / 经验教训材料最多上传 20 个附件，请先删除不再需要的附件。'));
       return;
     }
     setUploading(true);
